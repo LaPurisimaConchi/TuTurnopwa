@@ -25,6 +25,14 @@ export function importeIngresado(registro, importeNormal) {
   return venta.cuentaIngresos === true ? Number(venta.importe) || 0 : 0;
 }
 
+// Lo que suma una tarjeta regalo: lo cobrado menos lo que se haya descontado al cancelarla
+// (`descuentoIngresos: { importe, por, en }`, solo lo escribe el servidor)
+export function ingresoDeTarjeta(tarjeta) {
+  const cobrado = importeIngresado(tarjeta, tarjeta?.precioTotal);
+  const descontado = tarjeta?.cancelada === true ? Number(tarjeta.descuentoIngresos?.importe) || 0 : 0;
+  return Math.max(0, cobrado - descontado);
+}
+
 // Importe escrito a mano ("40", "40,50"); null si no es válido
 export function leerImporte(valor) {
   const texto = String(valor ?? "").trim().replace(",", ".");

@@ -8,6 +8,8 @@ import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import { fechaDMA, fechaHoraLegible } from "./utils/formatoFecha";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import CancelarTarjetaRegalo from "./components/CancelarTarjetaRegalo";
+import { importeIngresado } from "./utils/ventaAdmin";
+import { euros } from "./utils/formatoPrecio";
 import { AvisoPagoTarjeta, EtiquetaEstadoTarjeta } from "./components/EtiquetasTarjetaRegalo";
 import { avisar, preguntar } from "./utils/avisos";
 
@@ -41,6 +43,7 @@ const AdminDetalleTarjetaRegaloNuevo = () => {
   const [cargando, setCargando] = useState(true);
   const [eliminandoNotaId, setEliminandoNotaId] = useState(null);
   const [cancelando, setCancelando] = useState(false);
+  const [cambiandoDescuento, setCambiandoDescuento] = useState(false);
 
   useEffect(() => {
     const cargarDetalleTarjeta = async () => {
@@ -147,6 +150,8 @@ const AdminDetalleTarjetaRegaloNuevo = () => {
             encontrada.ventaAdmin = raiz.ventaAdmin || null;
             encontrada.estado = raiz.estadoCanje || encontrada.estado;
             encontrada.cancelada = raiz.cancelada === true;
+            encontrada.descuentoIngresos = raiz.descuentoIngresos || null;
+            encontrada.estadoPago = raiz.estadoPago || encontrada.estadoPago;
             encontrada.canceladaEn = raiz.canceladaEn || "";
             encontrada.fechaCaducidad = raiz.fechaCaducidad || "";
             encontrada.fechaCanje = raiz.fechaCanje || raiz.fechaUso || "";
@@ -360,6 +365,13 @@ const AdminDetalleTarjetaRegaloNuevo = () => {
             <Dato etiqueta="Cancelada">
               {tarjeta.canceladaEn && fechaHoraLegible(tarjeta.canceladaEn)}
             </Dato>
+            <Dato etiqueta="Descontado de ingresos">
+              {tarjeta.cancelada &&
+                tarjeta.descuentoIngresos &&
+                `${euros(tarjeta.descuentoIngresos.importe)} · ${tarjeta.descuentoIngresos.por}, ${fechaHoraLegible(
+                  tarjeta.descuentoIngresos.en
+                )}`}
+            </Dato>
           </Bloque>
 
           <Bloque titulo="Comprador">
@@ -459,6 +471,17 @@ const AdminDetalleTarjetaRegaloNuevo = () => {
                 ? "Tarjeta cancelada: su código ya no se puede canjear."
                 : "Cancelar la tarjeta impide que se canjee. No devuelve el dinero."}
             </p>
+            {tarjeta.cancelada &&
+              tarjeta.estadoPago === "pagado" &&
+              importeIngresado(tarjeta, tarjeta.precioTotal) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCambiandoDescuento(true)}
+                  className="rounded-full border border-red-300 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100"
+                >
+                  {tarjeta.descuentoIngresos ? "Cambiar el descuento" : "Descontar de los ingresos"}
+                </button>
+              )}
             <button
               type="button"
               onClick={() => setCancelando(true)}
@@ -469,13 +492,18 @@ const AdminDetalleTarjetaRegaloNuevo = () => {
           </section>
         )}
 
-        {cancelando && (
+        {(cancelando || cambiandoDescuento) && (
           <CancelarTarjetaRegalo
             tarjeta={tarjeta}
-            onCerrar={() => setCancelando(false)}
-            onCancelada={() =>
+            soloDescuento={cambiandoDescuento}
+            onCerrar={() => {
+              setCancelando(false);
+              setCambiandoDescuento(false);
+            }}
+            onCancelada={(_id, descuentoIngresos) =>
               setTarjeta((t) => ({
                 ...t,
+                descuentoIngresos,
                 estado: "cancelada",
                 cancelada: true,
                 canceladaEn: t.canceladaEn || new Date().toISOString(),

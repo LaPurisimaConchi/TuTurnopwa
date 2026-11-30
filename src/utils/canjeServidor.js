@@ -53,8 +53,8 @@ export function canjearTarjetaRegalo({ codigo, orderId, bono }) {
 
 // Solo el panel: cancela una tarjeta regalo (ya no se podrá canjear) y, si se pide,
 // avisa por correo a quien la compró
-export function cancelarTarjetaRegalo({ tarjetaId, enviarCorreo }) {
-  return llamar({ tipo: "cancelarTarjeta", tarjetaId, enviarCorreo });
+export function cancelarTarjetaRegalo({ tarjetaId, enviarCorreo, descuento }) {
+  return llamar({ tipo: "cancelarTarjeta", tarjetaId, enviarCorreo, descuento });
 }
 
 // Reserva una clase de un bono del perfil y la descuenta

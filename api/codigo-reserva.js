@@ -6,7 +6,7 @@
 // POST Authorization: Bearer <idToken de Firebase>
 //      { tipo: "grupo", grupoId }  |  { tipo: "pedido", orderId }
 //      { tipo: "cancelacion", ruta, enviarCorreo, permitirReprogramar? }
-//      { tipo: "cancelarTarjeta", tarjetaId, enviarCorreo }  (solo admins)
+//      { tipo: "cancelarTarjeta", tarjetaId, enviarCorreo, descuento? }  (solo admins)
 //      { tipo: "reservar", claseId, items: [{ fecha, turno, metodo, plazas, reserva }], edicionId? }
 //      { tipo: "tarjeta", codigo }  |  { tipo: "canjear", codigo, orderId, bono? }
 //      { tipo: "restablecerContrasena", email }  (sin sesión: correo de «has olvidado tu contraseña»)
@@ -138,6 +138,8 @@ export default async function handler(req, res) {
       const { status, ...resto } = await cancelarTarjeta(adminDb, {
         tarjetaId: cuerpo.tarjetaId,
         enviarCorreo: cuerpo.enviarCorreo === true,
+        descuento: cuerpo.descuento,
+        adminNombre: String(decodificado.name || decodificado.email || "").split(/[\s@]+/)[0],
       });
       return res.status(status).json(resto);
     }
