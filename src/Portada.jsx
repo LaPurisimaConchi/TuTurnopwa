@@ -6,6 +6,7 @@ import TarjetaTaller from "./components/TarjetaTaller";
 import BarraDeslizable from "./components/BarraDeslizable";
 import useMiniaturasTalleres from "./components/useMiniaturasTalleres";
 import useCategorias from "./components/useCategorias";
+import { enCategoria } from "./categoriasDeSiempre";
 import { useConfigEspacio } from "./configuracionEspacio";
 
 export default function Portada() {
@@ -41,7 +42,7 @@ export default function Portada() {
   }, [cargando]);
 
   const grupos = useMemo(
-    () => categorias.filter((g) => talleres.some((t) => t.grupo === g.id)),
+    () => categorias.filter((g) => talleres.some((t) => enCategoria(t, g.id))),
     [categorias, talleres]
   );
 
@@ -86,7 +87,7 @@ export default function Portada() {
   const talleresVisibles =
     grupoActivo === "todos"
       ? talleres
-      : talleres.filter((t) => t.grupo === grupoActivo);
+      : talleres.filter((t) => enCategoria(t, grupoActivo));
 
   const irATalleres = () =>
     document.getElementById("talleres")?.scrollIntoView({ behavior: "smooth" });

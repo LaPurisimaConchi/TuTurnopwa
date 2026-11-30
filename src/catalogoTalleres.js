@@ -5,6 +5,7 @@
 // Lo que no usa Firebase vive en src/catalogoBase.js (también lo usa el servidor).
 import { ref, get } from "firebase/database";
 import { dbRealtime } from "./firebase";
+import { enCategoria } from "./categoriasDeSiempre";
 import { normalizarTaller, ordenarTalleres } from "./catalogoBase.js";
 
 export * from "./catalogoBase.js";
@@ -23,12 +24,12 @@ export async function cargarTalleres({ incluirOcultos = false } = {}) {
 // Talleres activos de una categoría: los de siempre sin migrar y los del panel
 export async function cargarTalleresDeGrupo(grupo) {
   const talleres = await cargarTalleres();
-  return talleres.filter((t) => t.grupo === grupo);
+  return talleres.filter((t) => enCategoria(t, grupo));
 }
 
 export async function cargarTalleresDinamicos(grupo) {
   const talleres = await cargarTalleres();
-  return talleres.filter((t) => t.dinamica && (!grupo || t.grupo === grupo));
+  return talleres.filter((t) => t.dinamica && (!grupo || enCategoria(t, grupo)));
 }
 
 // Si las reglas de imagenesClases no están desplegadas, se avisa una vez y

@@ -225,3 +225,9 @@ con las nuevas, el código viejo no puede cobrar.
 - [ ] Comprobación: crear un turno de prueba para un solo taller y un día sin horario (por ejemplo un lunes),
   verlo en `/reservar/:id` **sin sesión** (ventana privada), hacer una reserva de prueba en ese turno y quitar el
   turno al terminar (las reservas ya hechas se conservan).
+
+## Compras de un administrador (ventaAdmin)
+
+- [ ] Desplegar `database.rules.json`: impide que el navegador cree reservas o grupos con `ventaAdmin`.
+  La función funciona sin ello. No hay migración: las compras de administradores anteriores siguen
+  contando en los ingresos estimados.

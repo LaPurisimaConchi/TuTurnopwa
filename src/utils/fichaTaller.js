@@ -3,6 +3,7 @@
 // formulario del panel admin. Son funciones puras, sin acceso a la base de datos.
 import { edicionesDeClase } from "./monografico";
 import { diasEntreSesionesDe } from "./sesionesTaller";
+import { categoriasDe } from "../categoriasDeSiempre";
 import {
   DURACION_POR_DEFECTO_MIN,
   duracionDeFicha,
@@ -38,7 +39,7 @@ export const FORMULARIO_VACIO = {
   nombre: "",
   id: "",
   tipoProducto: "taller",
-  grupo: "crear_piezas",
+  grupos: ["crear_piezas"],
   descripcionCorta: "",
   descripcionLarga: "",
   notaImportante: "",
@@ -166,7 +167,7 @@ export function formularioDesdeClase(id, clase = {}) {
     nombre: clase.nombre || clase["nombre "] || "",
     id,
     tipoProducto: esBono ? "bono" : "taller",
-    grupo: clase.grupo || "otros",
+    grupos: categoriasDe({ grupo: clase.grupo || "otros", grupos: clase.grupos }),
     descripcionCorta: clase.descripcionCorta || "",
     descripcionLarga: clase.descripcionLarga || "",
     notaImportante: clase.notaImportante || "",
@@ -277,14 +278,30 @@ export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) 
 
   const precio = numeroPositivo(form.precioUnico);
   const precioDesde = precios ? Math.min(...Object.values(precios)) : precio;
-  const grupo = categorias.find((g) => g.id === (esBono ? GRUPO_BONOS : form.grupo));
+  // Los bonos están siempre en la suya (su principal) y pueden estar además en otras. En un
+  // taller la principal se conserva mientras siga marcada; si no, la primera marcada según
+  // el orden de las categorías. La de bonos es solo para bonos
+  const posicion = (id) => {
+    const i = categorias.findIndex((g) => g.id === id);
+    return i === -1 ? categorias.length : i;
+  };
+  const marcadas = form.grupos
+    .filter((id) => id !== GRUPO_BONOS)
+    .sort((a, b) => posicion(a) - posicion(b));
+  if (esBono) marcadas.unshift(GRUPO_BONOS);
+  const principal = esBono
+    ? GRUPO_BONOS
+    : marcadas.includes(original.grupo) ? original.grupo : marcadas[0];
+  const grupos = [principal, ...marcadas.filter((id) => id !== principal)];
+  const grupo = categorias.find((g) => g.id === principal);
   const extraTorno = numeroPositivo(form.bono.extraCambioTorno);
 
   return {
     nombre: form.nombre.trim(),
     dinamica: true,
     tipoProducto: esBono ? "bono" : "taller",
-    grupo: grupo?.id || form.grupo,
+    grupo: principal,
+    grupos,
     categoria: grupo?.titulo || "",
     slug: original.slug || form.id,
     descripcionCorta: form.descripcionCorta.trim(),

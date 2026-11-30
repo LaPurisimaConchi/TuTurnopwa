@@ -6,6 +6,7 @@ import BotonVolver from "./BotonVolver";
 
 import { fechaDMA } from "./utils/formatoFecha";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
+import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 const AdminReservasNuevo = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -207,6 +208,7 @@ email:
   datosUsuario.email ||
   "",
                         orderId: reserva.orderId || "",
+                        ventaAdmin: reserva.ventaAdmin || null,
                         procesado: reserva.procesado ?? false,
                         notasInternas: mapaNotasTemp[reserva.orderId || ""] || 0,
                         reprogramada:
@@ -277,6 +279,7 @@ email:
         "",
       email: grupo.email || usuariosMap[grupo.uid]?.email || "",
       orderId: grupo.orderId || grupoSnap.key,
+      ventaAdmin: grupo.ventaAdmin || null,
       procesado: grupo.procesado ?? false,
       notasInternas: mapaNotasTemp[(grupo.orderId || grupoSnap.key) || ""] || 0,
       reprogramada: false,
@@ -325,6 +328,10 @@ email:
                 estadoPago: tarjeta.estadoPago || "—",
                 precioTotal: Number(tarjeta.precioTotal || 0),
                 uid: tarjeta.uidComprador || "",
+                nombre: tarjeta.comprador?.nombre || "",
+                email: tarjeta.comprador?.email || "",
+                telefono: tarjeta.comprador?.telefono || "",
+                ventaAdmin: tarjeta.ventaAdmin || null,
                 orderId: tarjeta.orderId || tarjetaSnap.key,
                 procesado: tarjeta.procesado ?? false,
                 codigo: tarjeta.codigo || "",
@@ -645,6 +652,7 @@ const limpiarFiltros = () => {
     <p style={styles.cardTexto}>
       <strong>Cliente:</strong> {r.nombre || "Sin nombre"}
       <EtiquetaInvitado invitado={r.invitado} />
+      <EtiquetaVentaAdmin venta={r.ventaAdmin} />
       {r.telefono ? ` · ${r.telefono}` : ""}
     </p>
 
@@ -749,6 +757,7 @@ const limpiarFiltros = () => {
 <td style={styles.tdCliente}>
   <strong>{r.nombre || "Sin nombre"}</strong>
   <EtiquetaInvitado invitado={r.invitado} />
+  <EtiquetaVentaAdmin venta={r.ventaAdmin} />
   <br />
   <span>{r.telefono || "Sin teléfono"}</span>
 

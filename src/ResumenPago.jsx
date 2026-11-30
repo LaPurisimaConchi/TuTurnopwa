@@ -3,6 +3,9 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { getAuth } from "firebase/auth";
 import BotonVolver from "./BotonVolver";
 import { simularPagoAdmin } from "./utils/pagoAdmin";
+import { esAdministrador } from "./utils/administradores";
+import VentaAdmin from "./components/VentaAdmin";
+import { VENTA_INICIAL, errorVentaAdmin } from "./utils/ventaAdmin";
 import { irAlTPV, prepararPago } from "./utils/pagoServidor";
 
 import { fechaDMA } from "./utils/formatoFecha";
@@ -163,8 +166,21 @@ export default function ResumenPago() {
   // aunque se pulse otra vez el botón
   const [orderIdNuevo] = useState(() => makeOrderId(Date.now()));
 
+  // Un administrador no pasa por el TPV: dice para quién es y cómo se ha cobrado
+  const ventaDeAdmin = !(desdeTarjeta || desdeTarjetaRegalo) && esAdministrador(getAuth().currentUser);
+  const [venta, setVenta] = useState(VENTA_INICIAL);
+  const esBono = tipo === "bono" && !desdeCompraTarjeta;
+
   async function handleConfirmarPago() {
     if (!aceptaPoliticas) return;
+
+    if (ventaDeAdmin) {
+      const falta = errorVentaAdmin(venta, { esBono });
+      if (falta) {
+        alert(falta);
+        return;
+      }
+    }
 
     const auth = getAuth();
 
@@ -234,9 +250,19 @@ export default function ResumenPago() {
         return;
       }
 
-      if (await simularPagoAdmin(orderId)) {
+      const simulado = await simularPagoAdmin(orderId, ventaDeAdmin ? venta : undefined);
+      if (simulado) {
         navigate("/pago/exito", {
-          state: { pagoSimuladoPorAdministrador: true, orderId },
+          state: {
+            pagoSimuladoPorAdministrador: true,
+            orderId,
+            codigoTarjetaVendida: simulado.codigoTarjeta || "",
+            paraCliente: venta.destino === "cliente" ? venta.cliente.nombre.trim() : "",
+            tipoCompra: tipoPedido,
+            sinCorreo: !venta.enviarCorreo,
+            clienteSinEmail: venta.destino === "cliente" && !venta.cliente.email.trim(),
+            motivoSinCuenta: simulado.motivoSinCuenta || "",
+          },
         });
         return;
       }
@@ -351,6 +377,10 @@ export default function ResumenPago() {
           )}
         </p>
 
+        {ventaDeAdmin && (
+          <VentaAdmin venta={venta} onChange={setVenta} total={totalMostrado} esBono={esBono} />
+        )}
+
         <div className="text-sm text-tinta text-left mb-4">
           <label className="flex items-start">
             <input
@@ -382,7 +412,7 @@ export default function ResumenPago() {
           </label>
         </div>
 
-        {!(desdeTarjeta || desdeTarjetaRegalo) && (
+        {!(desdeTarjeta || desdeTarjetaRegalo) && !ventaDeAdmin && (
           <p className="text-xs text-tinta-suave text-left mb-3">
             Pagarás en la página segura de tu banco. Si cancelas allí, vuelve a esta web: tu plaza
             se guarda {configEspacio.minutosReserva} minutos.
@@ -408,6 +438,8 @@ export default function ResumenPago() {
             ? "Procesando..."
             : desdeTarjeta || desdeTarjetaRegalo
             ? "Confirmar reserva"
+            : ventaDeAdmin
+            ? "Confirmar sin pasar por el banco"
             : desdeCompraTarjeta
             ? "Ir al pago"
             : "Confirmar pago"}

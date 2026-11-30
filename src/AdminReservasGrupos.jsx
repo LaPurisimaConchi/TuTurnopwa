@@ -13,6 +13,9 @@ import { turnosExtraDesde } from "./utils/turnosExtra";
 import Icono from "./components/Icono";
 import "./AdminDashboard.css";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
+import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
+import { importeIngresado } from "./utils/ventaAdmin";
+import { euros } from "./utils/formatoPrecio";
 import { preguntar } from "./utils/avisos";
 
 const grupoCancelado = (r) => r.cancelada === true || r.estado === "Cancelada";
@@ -791,7 +794,7 @@ const guardarPlazoPago = async (r) => {
 
     const ingresosEstimados = reservasFiltradas.reduce((acc, r) => {
       if ((r.estadoPago || "").toLowerCase() === "pagado") {
-        return acc + Number(r.precioTotal || r.precio || 0);
+        return acc + importeIngresado(r, r.precioTotal || r.precio);
       }
       return acc;
     }, 0);
@@ -869,7 +872,7 @@ const guardarPlazoPago = async (r) => {
                 ["Total reservas grupo", resumen.totalReservas, "usuarios", "terracota"],
                 ["Pendientes", resumen.pendientes, "historial", "mostaza"],
                 ["Pagadas", resumen.pagadas, "confirmado", "verde"],
-                ["Ingresos estimados grupo", `${resumen.ingresosEstimados}€`, "euro", "azul"],
+                ["Ingresos estimados grupo", euros(resumen.ingresosEstimados), "euro", "azul"],
               ].map(([etiqueta, valor, icono, tono]) => (
                 <div key={etiqueta} className="pa-card">
                   <div className="pa-card-cabecera">
@@ -1098,7 +1101,7 @@ const guardarPlazoPago = async (r) => {
     </p>
   )}
 
-  <p><strong>Nombre:</strong> {r.nombreReserva}<EtiquetaInvitado invitado={r.invitado} /></p>
+  <p><strong>Nombre:</strong> {r.nombreReserva}<EtiquetaInvitado invitado={r.invitado} /><EtiquetaVentaAdmin venta={r.ventaAdmin} /></p>
   <p><strong>Teléfono:</strong> {r.telefono}</p>
   <p><strong>Email:</strong> {r.email || "—"}</p>
   {r.telefono && (

@@ -11,6 +11,9 @@ import { fechaDMA, hoyMadrid } from "./utils/formatoFecha";
 import { situacionDe } from "./utils/estadoTarjetaRegalo";
 import { AvisoPagoTarjeta, EtiquetaEstadoTarjeta } from "./components/EtiquetasTarjetaRegalo";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
+import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
+import { ingresoDeTarjeta } from "./utils/ventaAdmin";
+import { euros } from "./utils/formatoPrecio";
 import CancelarTarjetaRegalo from "./components/CancelarTarjetaRegalo";
 
 // Día (en Madrid) en que se canjeó; las tarjetas antiguas pueden no tenerlo
@@ -119,6 +122,8 @@ const AdminTarjetasRegalo = () => {
               !["usada", "canjeado"].includes(String(t.estadoCanje || "").toLowerCase()),
             estadoPago: t.estadoPago || "—",
             precioTotal: Number(t.precioTotal || 0),
+            ventaAdmin: t.ventaAdmin || null,
+            descuentoIngresos: t.descuentoIngresos || null,
             uid: uid,
             invitado: userData.invitado === true,
             orderId: orderIdReal,
@@ -130,8 +135,9 @@ const AdminTarjetasRegalo = () => {
             subtipo: t.subtipo || "",
             tipo: t.tipo || "",
             numeroClases: Number(t.numeroClases || 0),
-            nombreUsuario: userData.nombre || "",
-            emailUsuario: userData.email || "",
+            // Vendida en el panel a alguien sin cuenta: el contacto va en la tarjeta
+            nombreUsuario: userData.nombre || t.comprador?.nombre || "",
+            emailUsuario: userData.email || t.comprador?.email || "",
             notasInternas: mapaNotas[orderIdReal] || 0,
           });
         };
@@ -202,7 +208,7 @@ const AdminTarjetasRegalo = () => {
 
   const ingresosEstimados = tarjetasRegalo.reduce((acc, t) => {
     if (String(t.estadoPago).toLowerCase() === "pagado") {
-      return acc + Number(t.precioTotal || 0);
+      return acc + ingresoDeTarjeta(t);
     }
     return acc;
   }, 0);
@@ -214,13 +220,22 @@ const AdminTarjetasRegalo = () => {
     setFiltroEstadoPago("");
   };
 
-  const marcarCancelada = (id) => {
+  const marcarCancelada = (id, descuentoIngresos) => {
     setTarjetasRegalo((lista) =>
       lista.map((t) =>
-        t.id === id ? { ...t, cancelada: true, estado: "cancelada", sePuedeCancelar: false } : t
+        t.id === id
+          ? { ...t, cancelada: true, estado: "cancelada", sePuedeCancelar: false, descuentoIngresos }
+          : t
       )
     );
   };
+
+  const textoDescuento = (t) =>
+    t.cancelada && t.descuentoIngresos ? (
+      <span className="block text-xs font-normal text-red-700">
+        Descontados {euros(t.descuentoIngresos.importe)}
+      </span>
+    ) : null;
 
   const botonCancelar = (t) =>
     t.sePuedeCancelar ? (
@@ -380,7 +395,9 @@ const AdminTarjetasRegalo = () => {
                     <p style={styles.cardFecha}>Comprada el {fechaDMA(t.fecha)}</p>
                   </div>
 
-                  <div style={styles.cardPrecio}>{t.precioTotal}€</div>
+                  <div style={styles.cardPrecio}>
+                    {t.precioTotal}€{textoDescuento(t)}
+                  </div>
                 </div>
 
                 <div style={styles.cardGrid}>
@@ -411,6 +428,7 @@ const AdminTarjetasRegalo = () => {
                     <span style={styles.cardValue}>
                       {t.nombreUsuario || t.emailUsuario || t.uid}
                       <EtiquetaInvitado invitado={t.invitado} />
+                      <EtiquetaVentaAdmin venta={t.ventaAdmin} />
                     </span>
                   </div>
 
@@ -472,6 +490,7 @@ const AdminTarjetasRegalo = () => {
                       <span style={styles.principal}>
                         {t.nombreUsuario || t.emailUsuario || t.uid}
                         <EtiquetaInvitado invitado={t.invitado} />
+                        <EtiquetaVentaAdmin venta={t.ventaAdmin} />
                       </span>
                       {(t.nombreDestinatario || t.emailDestinatario) && (
                         <span style={styles.secundario}>
@@ -500,6 +519,7 @@ const AdminTarjetasRegalo = () => {
                     </td>
                     <td style={styles.td}>
                       <span style={styles.principal}>{t.precioTotal}€</span>
+                      {textoDescuento(t)}
                       {botonCancelar(t)}
                     </td>
                   </tr>

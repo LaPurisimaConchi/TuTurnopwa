@@ -287,7 +287,14 @@ export async function canjearTarjeta(db, uid, { codigo, orderId, bono } = {}) {
     const codigoTarjeta = String(tarjeta.codigo || "");
     const escritura = {};
 
+    // Una tarjeta de cortesía o de prueba (venta del panel) tampoco suma al canjearse
+    const sinIngresos =
+      tarjeta.ventaAdmin && tarjeta.ventaAdmin.cuentaIngresos !== true
+        ? { ...tarjeta.ventaAdmin, importe: 0 }
+        : null;
+
     pendientes.forEach(({ ruta }) => {
+      if (sinIngresos) escritura[`${ruta}/ventaAdmin`] = sinIngresos;
       Object.assign(escritura, {
         [`${ruta}/estado`]: "Confirmada",
         [`${ruta}/estadoPago`]: "pagado",
@@ -356,6 +363,7 @@ export async function canjearTarjeta(db, uid, { codigo, orderId, bono } = {}) {
           tarjetaRegaloId: tarjeta.id,
           codigoTarjeta,
           creadaDesde: "tarjeta_regalo",
+          ...(sinIngresos ? { ventaAdmin: sinIngresos } : {}),
           creadoEn: ahora,
           actualizadoEn: ahora,
         };

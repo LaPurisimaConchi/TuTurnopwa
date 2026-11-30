@@ -4,6 +4,7 @@ import { ref, get } from "firebase/database";
 import { dbRealtime } from "./firebase";
 import BotonVolver from "./BotonVolver";
 import { cargarRegistrosCategorias, unirCategorias } from "./categoriasTalleres";
+import { enCategoria } from "./categoriasDeSiempre";
 
 const COLOR = "border-mostaza";
 
@@ -115,7 +116,7 @@ export default function Clases() {
     // Talleres creados desde el admin: cuentan para su categoría
     const idsDinamicos = (grupo) =>
       Object.entries(clasesConfig)
-        .filter(([, clase]) => clase?.dinamica && (clase.grupo || "otros") === grupo)
+        .filter(([, clase]) => clase?.dinamica && enCategoria({ ...clase, grupo: clase.grupo || "otros" }, grupo))
         .map(([id]) => id);
 
     return fichas.filter((cat) => {

@@ -23,7 +23,7 @@ const sinControl = (texto) => [...texto].every((c) => c.charCodeAt(0) >= 32);
 // Campos de la primera reserva que no pasan a la nueva sesión
 const NO_COPIAR = [
   "uid", "estado", "estadoPago", "reservadaHasta", "creadaEnMs", "incluyeTorno", "sobreaforo",
-  "codigoReserva", "pagoAdmin", "segundaSesion", "fechaPrimeraSesion", "reprogramada",
+  "codigoReserva", "pagoAdmin", "ventaAdmin", "segundaSesion", "fechaPrimeraSesion", "reprogramada",
   "reprogramadaEn", "fechaOriginal", "turnoOriginal", "ultimaFechaAnterior", "procesado",
   "pagadoEn", "timestamp", "actualizadoEn", "recuperada", "recuperableHasta",
   "correoCancelacionEnviadoEn", "cancelacionEstudio", "canceladaPor", "canceladaEn",

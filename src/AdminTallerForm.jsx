@@ -142,6 +142,8 @@ const ICONOS_PESTANAS = {
   visibilidad: "ojo",
 };
 
+const SIN_CATEGORIA = "Elige al menos una categoría.";
+
 export default function AdminTallerForm() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -204,21 +206,23 @@ export default function AdminTallerForm() {
   const ocultaSi = (clave) => (pestana === clave ? "" : " hidden");
 
   const todasLasCategorias = categorias;
-  // Los bonos van siempre en su categoría; el resto eligen entre las demás
+  // Los bonos van siempre en su categoría y pueden marcar otras; los talleres, solo las demás
   const gruposDisponibles = esBono
-    ? categorias.filter((g) => g.id === GRUPO_BONOS)
+    ? categorias
     : categorias.filter((g) => g.id !== GRUPO_BONOS);
-  // Un taller puede estar en una categoría que ya no existe: se conserva visible
-  const categoriaDesconocida =
-    categoriasCargadas && !esBono && form.grupo && !gruposDisponibles.some((g) => g.id === form.grupo);
+  // Un taller puede estar en categorías que ya no existen: se conservan visibles
+  const categoriasDesconocidas =
+    categoriasCargadas
+      ? form.grupos.filter((id) => !categorias.some((g) => g.id === id))
+      : [];
 
   // Taller nuevo con la categoría por defecto borrada: se propone la primera que quede
   useEffect(() => {
     if (!esNuevo || esBono || !categoriasCargadas || !gruposDisponibles.length) return;
-    if (!gruposDisponibles.some((g) => g.id === form.grupo)) {
-      setForm((prev) => ({ ...prev, grupo: gruposDisponibles[0].id }));
+    if (form.grupos.length && !form.grupos.some((id) => gruposDisponibles.some((g) => g.id === id))) {
+      setForm((prev) => ({ ...prev, grupos: [gruposDisponibles[0].id] }));
     }
-  }, [esNuevo, esBono, categoriasCargadas, gruposDisponibles, form.grupo]);
+  }, [esNuevo, esBono, categoriasCargadas, gruposDisponibles, form.grupos]);
 
   useEffect(() => {
     cargarCategorias({ incluirOcultas: true })
@@ -291,14 +295,35 @@ export default function AdminTallerForm() {
       id: esNuevo && (!prev.id || prev.id === generarId(prev.nombre)) ? generarId(valor) : prev.id,
     }));
 
+  // Al pasar a bono se suma su categoría; al volver a taller se quita
+  const gruposAlCambiarTipo = (prev, tipo) => {
+    if (tipo === prev.tipoProducto) return prev.grupos;
+    // La de por defecto de un taller nuevo no se arrastra al bono
+    if (tipo === "bono") return esNuevo ? [GRUPO_BONOS] : [GRUPO_BONOS, ...prev.grupos];
+    const otras = prev.grupos.filter((id) => id !== GRUPO_BONOS);
+    return otras.length ? otras : ["crear_piezas"];
+  };
+
   const cambiarTipoProducto = (tipo) =>
     setForm((prev) => ({
       ...prev,
       tipoProducto: tipo,
       requiereCuenta: tipo === "bono" ? true : prev.tipoProducto === "bono" ? false : prev.requiereCuenta,
       modalidad: tipo === "bono" ? "unico" : prev.modalidad,
-      grupo: tipo === "bono" ? GRUPO_BONOS : prev.grupo === GRUPO_BONOS ? "crear_piezas" : prev.grupo,
+      grupos: gruposAlCambiarTipo(prev, tipo),
     }));
+
+  const alternarCategoria = (id) => {
+    // Al marcar una se quita el aviso de que faltaba
+    if (error === SIN_CATEGORIA) {
+      setError("");
+      setPestanaError("");
+    }
+    setForm((prev) => ({
+      ...prev,
+      grupos: prev.grupos.includes(id) ? prev.grupos.filter((g) => g !== id) : [...prev.grupos, id],
+    }));
+  };
 
   const cambiarHorario = (dia, valor) =>
     setForm((prev) => ({ ...prev, horarios: { ...prev.horarios, [dia]: valor } }));
@@ -443,6 +468,7 @@ export default function AdminTallerForm() {
     if (esFijo) return "";
     if (!form.nombre.trim()) return fallo("datos", "El nombre es obligatorio.");
     if (!form.id) return fallo("datos", "El identificador es obligatorio.");
+    if (!esBono && !form.grupos.length) return fallo("datos", SIN_CATEGORIA);
 
     if (esBono) {
       if (!numeroPositivo(form.precioUnico)) return fallo("precios", "Indica el precio del bono.");
@@ -756,6 +782,9 @@ export default function AdminTallerForm() {
   const botonMini =
     "px-2.5 py-1 rounded-lg border border-linea bg-crema text-sm disabled:opacity-30";
 
+  const botonCategoria =
+    "inline-flex items-center gap-1.5 rounded-full border bg-white px-4 py-2 text-sm font-semibold transition";
+
   const handleCrearCategoria = async () => {
     setErrorCategoria("");
     setCreandoCategoria(true);
@@ -763,7 +792,7 @@ export default function AdminTallerForm() {
     try {
       const creada = await crearCategoria({ titulo: nuevaCategoria || "" });
       setCategorias((prev) => [...prev, creada]);
-      cambiar("grupo", creada.id);
+      setForm((prev) => ({ ...prev, grupos: [...prev.grupos, creada.id] }));
       setNuevaCategoria(null);
     } catch (err) {
       console.error("Error al crear la categoría:", err);
@@ -901,86 +930,98 @@ export default function AdminTallerForm() {
               </div>
 
               <div>
-                <label htmlFor="taller-grupo" className={label}>Categoría</label>
-                <select
-                  id="taller-grupo"
-                  className={input}
-                  value={esBono ? GRUPO_BONOS : form.grupo}
-                  onChange={(e) => cambiar("grupo", e.target.value)}
-                  disabled={esBono}
-                >
-                  {gruposDisponibles.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.titulo}
-                      {g.estado === "oculta" ? " (oculta)" : ""}
-                    </option>
-                  ))}
-                  {categoriaDesconocida && (
-                    <option value={form.grupo}>{form.grupo} (categoría eliminada)</option>
-                  )}
-                </select>
+                <fieldset>
+                  <legend className={label}>Categorías</legend>
+                  <div className="space-y-1.5">
+                    {[
+                      ...gruposDisponibles.map((g) => ({
+                        id: g.id,
+                        titulo: `${g.titulo}${g.estado === "oculta" ? " (oculta)" : ""}`,
+                      })),
+                      ...categoriasDesconocidas.map((id) => ({ id, titulo: `${id} (categoría eliminada)` })),
+                    ].map((g) => (
+                      <label key={g.id} className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={(esBono && g.id === GRUPO_BONOS) || form.grupos.includes(g.id)}
+                          onChange={() => alternarCategoria(g.id)}
+                          disabled={esBono && g.id === GRUPO_BONOS}
+                        />
+                        {g.titulo}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <p className="text-xs text-tinta-suave mt-1">
+                  {esBono
+                    ? "El bono sale siempre en la de bonos y además en las que marques."
+                    : "Puedes marcar varias: el taller sale en todas las marcadas."}
+                </p>
 
-                {!esBono && (
-                  <div className="mt-2">
-                    {nuevaCategoria === null ? (
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <div className="mt-3">
+                  {nuevaCategoria === null ? (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className={`${botonCategoria} border-terracota text-terracota hover:bg-terracota-suave`}
+                        onClick={() => {
+                          setErrorCategoria("");
+                          setNuevaCategoria("");
+                        }}
+                      >
+                        <Icono nombre="mas" color="currentColor" />
+                        Crear categoría nueva
+                      </button>
+                      <Link
+                        to="/admin-categorias"
+                        className={`${botonCategoria} border-linea text-tinta-suave hover:bg-crema hover:text-tinta`}
+                      >
+                        <Icono nombre="etiqueta" color="currentColor" />
+                        Gestionar categorías
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-linea bg-crema p-3 space-y-2">
+                      <label htmlFor="taller-nueva-categoria" className={label}>
+                        Nombre de la categoría nueva
+                      </label>
+                      <input
+                        id="taller-nueva-categoria"
+                        className={input}
+                        value={nuevaCategoria}
+                        onChange={(e) => setNuevaCategoria(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleCrearCategoria();
+                          }
+                        }}
+                        placeholder="Ej.: Talleres de temporada"
+                        autoFocus
+                      />
+                      <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
-                          className="text-blue-700 underline"
-                          onClick={() => {
-                            setErrorCategoria("");
-                            setNuevaCategoria("");
-                          }}
+                          onClick={handleCrearCategoria}
+                          disabled={creandoCategoria || !nuevaCategoria.trim()}
+                          className="px-4 py-2 rounded-full bg-terracota text-white font-semibold text-sm hover:bg-terracota-oscuro disabled:opacity-50"
                         >
-                          + Crear categoría nueva
+                          {creandoCategoria ? "Creando..." : "Crear y elegir"}
                         </button>
-                        <Link to="/admin-categorias" className="text-blue-700 underline">
-                          Gestionar categorías
-                        </Link>
+                        <button
+                          type="button"
+                          className={botonMini}
+                          onClick={() => setNuevaCategoria(null)}
+                        >
+                          Cancelar
+                        </button>
                       </div>
-                    ) : (
-                      <div className="rounded-xl border border-linea bg-crema p-3 space-y-2">
-                        <label htmlFor="taller-nueva-categoria" className={label}>
-                          Nombre de la categoría nueva
-                        </label>
-                        <input
-                          id="taller-nueva-categoria"
-                          className={input}
-                          value={nuevaCategoria}
-                          onChange={(e) => setNuevaCategoria(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              handleCrearCategoria();
-                            }
-                          }}
-                          placeholder="Ej.: Talleres de temporada"
-                          autoFocus
-                        />
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            onClick={handleCrearCategoria}
-                            disabled={creandoCategoria || !nuevaCategoria.trim()}
-                            className="px-4 py-2 rounded-full bg-terracota text-white font-semibold text-sm hover:bg-terracota-oscuro disabled:opacity-50"
-                          >
-                            {creandoCategoria ? "Creando..." : "Crear y elegir"}
-                          </button>
-                          <button
-                            type="button"
-                            className={botonMini}
-                            onClick={() => setNuevaCategoria(null)}
-                          >
-                            Cancelar
-                          </button>
-                        </div>
-                        {errorCategoria && (
-                          <p className="text-sm text-red-700" role="alert">{errorCategoria}</p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
+                      {errorCategoria && (
+                        <p className="text-sm text-red-700" role="alert">{errorCategoria}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div>

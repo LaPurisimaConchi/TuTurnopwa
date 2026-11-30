@@ -5,6 +5,7 @@
 // los callbacks llevan llaves.
 
 import { esReservaValida } from "./plazasOcupadas";
+import { importeIngresado } from "./ventaAdmin";
 
 function pareceReservaDirecta(obj) {
   return (
@@ -27,7 +28,7 @@ function contarReserva(acc, reserva, fechaClave = "") {
 
   if (esReservaValida(reserva)) {
     acc.reservasConfirmadas += 1;
-    acc.ingresosEstimados += importeDe(reserva);
+    acc.ingresosEstimados += importeIngresado(reserva, importeDe(reserva));
 
     const fecha = reserva.fecha || fechaClave;
     if (fecha === acc.hoy) acc.reservasHoy += 1;
@@ -70,6 +71,19 @@ function contarReservasGrupo(acc, gruposSnap) {
     const grupo = grupoSnap.val();
     contarReserva(acc, grupo);
     registrarPagoPendiente(acc, grupoSnap.key, grupo);
+  });
+}
+
+// Los bonos no suman por sus reservas (van a 0 €): se cuentan desde el propio bono, con
+// su precio o, si lo vendió un administrador, con lo cobrado
+function contarBonos(acc, usuariosSnap) {
+  if (!usuariosSnap?.exists()) return;
+
+  usuariosSnap.forEach((usuarioSnap) => {
+    Object.values(usuarioSnap.val()?.bonos || {}).forEach((bono) => {
+      if (String(bono?.estadoPago || "").toLowerCase() !== "pagado") return;
+      acc.ingresosEstimados += importeIngresado(bono, importeDe(bono));
+    });
   });
 }
 
@@ -159,6 +173,7 @@ export function calcularEstadisticas({
 
   contarReservasNormales(acc, reservasSnap);
   contarReservasGrupo(acc, reservasGruposSnap);
+  contarBonos(acc, usuariosSnap);
 
   acc.gruposPagoPendiente.sort(
     (a, b) => new Date(a.limite) - new Date(b.limite)

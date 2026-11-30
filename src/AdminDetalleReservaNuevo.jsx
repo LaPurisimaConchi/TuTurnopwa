@@ -12,6 +12,7 @@ import CalendarioReserva from "./components/CalendarioReserva";
 
 import { fechaDMA, fechaHoraLegible, hoyMadrid } from "./utils/formatoFecha";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
+import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import { preguntar } from "./utils/avisos";
 import { turnosElegibles, turnosSoloConMinimo } from "./utils/cambioFecha";
 import { calcularDiasAbiertos } from "./utils/diasAbiertos";
@@ -1227,6 +1228,14 @@ useEffect(() => {
               origen.detalle ? `${origen.etiqueta} · ${origen.detalle}` : origen.etiqueta
             )}
             {dato("Desde tarjeta regalo", reserva.desdeTarjeta ? "Sí" : "No")}
+            {reserva.ventaAdmin &&
+              dato(
+                "Venta desde el panel",
+                `Registrada por ${reserva.ventaAdmin.registradaPor || "Administración"}${
+                  reserva.ventaAdmin.cuentaIngresos ? "" : " · no cuenta en ingresos"
+                }`,
+                <EtiquetaVentaAdmin venta={reserva.ventaAdmin} />
+              )}
           </section>
 
           <section style={{ ...styles.tarjeta, ...(isMobile ? {} : styles.tarjetaAncha) }}>

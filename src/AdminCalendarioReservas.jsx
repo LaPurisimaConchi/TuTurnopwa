@@ -10,6 +10,9 @@ import { cargarConfigEspacio } from "./configuracionEspacio";
 import { fechaDMA } from "./utils/formatoFecha";
 import { useNavigate } from "react-router-dom";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
+import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
+import { importeIngresado } from "./utils/ventaAdmin";
+import { euros } from "./utils/formatoPrecio";
 
 
 
@@ -218,6 +221,7 @@ datos.push({
   plazas: Number(reserva.plazas || 1),
   estadoPago: reserva.estadoPago || "—",
   precioTotal: Number(reserva.precioTotal || reserva.precio || 0),
+  ventaAdmin: reserva.ventaAdmin || null,
   uid: reserva.uid || "",
   invitado: datosUsuario.invitado === true,
   nombre:
@@ -352,6 +356,7 @@ if (!esGrupoConfirmado && !esGrupoIndividualEnProceso) return;
   plazas: Number(grupo.plazas || 1),
   estadoPago: grupo.estadoPago || "—",
   precioTotal: Number(grupo.precioTotal || grupo.precio || 0),
+  ventaAdmin: grupo.ventaAdmin || null,
   uid: grupo.uid || "",
   invitado: datosUsuario.invitado === true,
   nombre:
@@ -419,7 +424,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
 
       mapa[reserva.fecha].totalReservas += 1;
       mapa[reserva.fecha].totalPlazas += Number(reserva.plazas || 1);
-      mapa[reserva.fecha].totalIngresos += Number(reserva.precioTotal || 0);
+      mapa[reserva.fecha].totalIngresos += importeIngresado(reserva, reserva.precioTotal);
       mapa[reserva.fecha].reservas.push(reserva);
     });
 
@@ -689,7 +694,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
           >
             <div style={styles.reservaCabecera}>
               <p style={styles.reservaClase}>{r.clase}</p>
-              <span style={styles.pagoPrecio}>{r.precioTotal} €</span>
+              <span style={styles.pagoPrecio}>{euros(r.precioTotal || 0)}</span>
             </div>
 
             {r.esGrupo && r.nombreGrupo && <p style={styles.reservaGrupo}>Grupo: {r.nombreGrupo}</p>}
@@ -709,6 +714,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
               <p style={styles.reservaContacto}>
                 {r.nombre || "Sin nombre"}
                 <EtiquetaInvitado invitado={r.invitado} />
+                <EtiquetaVentaAdmin venta={r.ventaAdmin} />
                 {r.telefono ? ` · ${r.telefono}` : ""}
               </p>
             )}
@@ -1043,7 +1049,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
                           detalleDiaSeleccionado.totalReservas !== 1 ? "s" : ""
                         } · ${detalleDiaSeleccionado.totalPlazas} plaza${
                           detalleDiaSeleccionado.totalPlazas !== 1 ? "s" : ""
-                        } · ${detalleDiaSeleccionado.totalIngresos} €`
+                        } · ${euros(detalleDiaSeleccionado.totalIngresos)}`
                       : "No hay reservas confirmadas para este día."}
                   </p>
                 </div>

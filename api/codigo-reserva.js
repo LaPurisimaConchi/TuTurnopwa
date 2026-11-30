@@ -6,7 +6,7 @@
 // POST Authorization: Bearer <idToken de Firebase>
 //      { tipo: "grupo", grupoId }  |  { tipo: "pedido", orderId }
 //      { tipo: "cancelacion", ruta, enviarCorreo, permitirReprogramar? }
-//      { tipo: "cancelarTarjeta", tarjetaId, enviarCorreo }  (solo admins)
+//      { tipo: "cancelarTarjeta", tarjetaId, enviarCorreo, descuento? }  (solo admins)
 //      { tipo: "reservar", claseId, items: [{ fecha, turno, metodo, plazas, reserva }], edicionId? }
 //      { tipo: "tarjeta", codigo }  |  { tipo: "canjear", codigo, orderId, bono? }
 //      { tipo: "restablecerContrasena", email }  (sin sesión: correo de «has olvidado tu contraseña»)
@@ -138,6 +138,8 @@ export default async function handler(req, res) {
       const { status, ...resto } = await cancelarTarjeta(adminDb, {
         tarjetaId: cuerpo.tarjetaId,
         enviarCorreo: cuerpo.enviarCorreo === true,
+        descuento: cuerpo.descuento,
+        adminNombre: String(decodificado.name || decodificado.email || "").split(/[\s@]+/)[0],
       });
       return res.status(status).json(resto);
     }
@@ -249,11 +251,15 @@ export default async function handler(req, res) {
       const encontrada = await buscarReservaIndividual(adminDb, orderId);
 
       // Solo reservas ya pagadas: una pendiente aún no puede cambiarse
-      if (encontrada && encontrada.reserva.uid === uid && esReservaValida(encontrada.reserva)) {
+      // Un administrador también ve el código de lo que vende para otra persona
+      const esAdmin = esTokenAdministrador(decodificado);
+      const puedeVer = (dueno) => esAdmin || dueno === uid;
+
+      if (encontrada && puedeVer(encontrada.reserva.uid) && esReservaValida(encontrada.reserva)) {
         const ruta = encontrada.segmentos.join("/");
         const codigo = await asegurarCodigo(adminDb, {
           clave: orderId,
-          datos: { tipo: "individual", orderId, ruta, uid },
+          datos: { tipo: "individual", orderId, ruta, uid: encontrada.reserva.uid || "" },
         });
         await adminDb.ref(`${ruta}/codigoReserva`).set(codigo);
 
@@ -261,10 +267,10 @@ export default async function handler(req, res) {
       }
 
       const grupo = await buscarGrupoPorOrderId(adminDb, orderId);
-      if (grupo && grupo.grupo.uid === uid) {
+      if (grupo && puedeVer(grupo.grupo.uid)) {
         const codigo = await asegurarCodigo(adminDb, {
           clave: `grupo_${grupo.id}`,
-          datos: { tipo: "grupo", grupoId: grupo.id, uid },
+          datos: { tipo: "grupo", grupoId: grupo.id, uid: grupo.grupo.uid || "" },
         });
         await adminDb.ref(`reservasGrupos/${grupo.id}/codigoReserva`).set(codigo);
 
@@ -273,10 +279,10 @@ export default async function handler(req, res) {
 
       // Tarjeta regalo comprada: el mismo código que lleva su correo de confirmación
       const tarjeta = await adminDb.ref(`tarjetasRegalo/${orderId}`).get();
-      if (tarjeta.exists() && tarjeta.val()?.uidComprador === uid && tarjeta.val()?.estadoPago === "pagado") {
+      if (tarjeta.exists() && puedeVer(tarjeta.val()?.uidComprador) && tarjeta.val()?.estadoPago === "pagado") {
         const codigo = await asegurarCodigo(adminDb, {
           clave: orderId,
-          datos: { tipo: "tarjeta_regalo", orderId, uid },
+          datos: { tipo: "tarjeta_regalo", orderId, uid: tarjeta.val()?.uidComprador || "" },
         });
 
         return res.status(200).json({ ok: true, codigo: formatearCodigo(codigo) });

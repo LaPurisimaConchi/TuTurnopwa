@@ -6,10 +6,15 @@ import { enviarCorreoReserva } from "./_correoReserva.js";
 import { marcarSobreaforo } from "./_reservarServidor.js";
 import { grupoDelPedido, rutasDelPedido } from "./_pedidoServidor.js";
 import { caducidadTarjetaNueva, generarCodigoTarjetaRegaloUnico } from "./_codigosTarjeta.js";
+import { aplicarVentaAdmin } from "./_ventaAdmin.js";
 
 export const config = { runtime: "nodejs" };
 
 const timestamp = () => new Date().toISOString();
+
+// El administrador puede desmarcar el envío de la confirmación
+const avisar = (pedido, datos) =>
+  pedido.sinCorreo ? Promise.resolve(false) : enviarCorreoReserva(datos);
 
 // Todas las reservas de un pedido (un monográfico reserva varios días con el mismo pedido)
 function findReservationUpdates(reservations, orderId, basePath = "reservas", encontradas = []) {
@@ -127,7 +132,7 @@ async function confirmIndividualGroupPayment(pedido, paidAt) {
 async function confirmGiftCard(orderId, pedido, paidAt) {
   const tarjetaRef = adminDb.ref(`tarjetasRegalo/${orderId}`);
   const current = await tarjetaRef.get();
-  if (current.exists()) return;
+  if (current.exists()) return current.val()?.codigo || "";
 
   const code = await generarCodigoTarjetaRegaloUnico(adminDb);
 
@@ -152,6 +157,8 @@ async function confirmGiftCard(orderId, pedido, paidAt) {
     creadoEn: pedido.creadoEn || paidAt,
     actualizadoEn: paidAt,
     desdeTarjeta: false,
+    ...(pedido.ventaAdmin ? { ventaAdmin: pedido.ventaAdmin } : {}),
+    ...(pedido.comprador ? { comprador: pedido.comprador } : {}),
     emailDestinatario: pedido.emailDestinatario || "",
     nombreDestinatario: pedido.nombreDestinatario || "",
     mensajePersonalizado: pedido.mensajePersonalizado || "",
@@ -163,12 +170,13 @@ async function confirmGiftCard(orderId, pedido, paidAt) {
   };
   if (pedido.uid) updates[`usuarios/${pedido.uid}/tarjetasRegalo/${orderId}`] = tarjeta;
   await adminDb.ref().update(updates);
-  await enviarCorreoReserva({
+  await avisar(pedido, {
     tipo: "tarjeta_regalo",
     reserva: tarjeta,
     uid: pedido.uid || "",
     orderId,
   });
+  return code;
 }
 
 async function confirmGroupReservation(orderId, pedido, paidAt) {
@@ -209,7 +217,7 @@ async function confirmGroupReservation(orderId, pedido, paidAt) {
     orderId,
     paidAt
   );
-  await enviarCorreoReserva({
+  await avisar(pedido, {
     reserva: confirmed,
     uid: pedido.uid || confirmed.uid,
     orderId,
@@ -218,13 +226,14 @@ async function confirmGroupReservation(orderId, pedido, paidAt) {
 
 async function confirmOrder(orderId, pedido) {
   const paidAt = timestamp();
+  let codigoTarjeta = "";
 
   if (pedido.tipo === "pago_grupo_individual") {
     await confirmIndividualGroupPayment(pedido, paidAt);
   } else if (pedido.tipo === "grupo" || pedido.claseId === "reserva-grupo") {
     await confirmGroupReservation(orderId, pedido, paidAt);
   } else if (pedido.tipo === "tarjeta_regalo") {
-    await confirmGiftCard(orderId, pedido, paidAt);
+    codigoTarjeta = await confirmGiftCard(orderId, pedido, paidAt);
   } else if (pedido.esBono && pedido.datosBono) {
     const bonoRef = adminDb.ref(`usuarios/${pedido.uid}/bonos/${orderId}`);
     const bonoSnapshot = await bonoRef.get();
@@ -243,7 +252,7 @@ async function confirmOrder(orderId, pedido) {
 
     // La primera sesión del bono se reservó con la compra
     await confirmarPrimeraSesionBono({ orderId, uid: pedido.uid, paidAt, rutas: rutasDelPedido(pedido) });
-    await enviarCorreoReserva({
+    await avisar(pedido, {
       tipo: "bono",
       reserva: { ...pedido.datosBono, precioTotal: pedido.precioTotal ?? pedido.datosBono.precioTotal },
       uid: pedido.uid,
@@ -306,7 +315,7 @@ async function confirmOrder(orderId, pedido) {
     }
 
     await saveReservationToProfile(confirmed, pedido.uid || confirmed.uid, orderId, paidAt);
-    await enviarCorreoReserva({
+    await avisar(pedido, {
       reserva: confirmed,
       uid: pedido.uid || confirmed.uid,
       orderId,
@@ -320,6 +329,7 @@ async function confirmOrder(orderId, pedido) {
     pagadoEn: paidAt,
     actualizadoEn: paidAt,
   });
+  return { codigoTarjeta };
 }
 
 export default async function handler(req, res) {
@@ -352,8 +362,26 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    await confirmOrder(orderId, pedido);
-    return res.status(200).json({ ok: true });
+    // Para quién es la compra y cómo se ha cobrado (sin esto, queda como antes)
+    let aConfirmar = pedido;
+    let motivoSinCuenta = "";
+    if (req.body?.compra) {
+      const venta = await aplicarVentaAdmin({
+        db: adminDb,
+        auth: adminAuth,
+        orderId,
+        pedido,
+        compra: req.body.compra,
+        adminNombre: String(decodedToken.name || decodedToken.email || "").split(/[\s@]+/)[0],
+        ahora: timestamp(),
+      });
+      if (!venta.ok) return res.status(venta.status).send(venta.error);
+      aConfirmar = { ...venta.pedido, sinCorreo: !venta.enviarCorreo };
+      motivoSinCuenta = venta.motivoSinCuenta;
+    }
+
+    const { codigoTarjeta } = await confirmOrder(orderId, aConfirmar);
+    return res.status(200).json({ ok: true, codigoTarjeta, motivoSinCuenta });
   } catch (error) {
     console.error("Error al simular el pago de administrador:", error);
     return res.status(500).send(error.message || "No se pudo confirmar el pago de prueba.");
