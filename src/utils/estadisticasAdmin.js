@@ -5,6 +5,7 @@
 // los callbacks llevan llaves.
 
 import { esReservaValida } from "./plazasOcupadas";
+import { importeIngresado } from "./ventaAdmin";
 
 function pareceReservaDirecta(obj) {
   return (
@@ -27,7 +28,7 @@ function contarReserva(acc, reserva, fechaClave = "") {
 
   if (esReservaValida(reserva)) {
     acc.reservasConfirmadas += 1;
-    acc.ingresosEstimados += importeDe(reserva);
+    acc.ingresosEstimados += importeIngresado(reserva, importeDe(reserva));
 
     const fecha = reserva.fecha || fechaClave;
     if (fecha === acc.hoy) acc.reservasHoy += 1;

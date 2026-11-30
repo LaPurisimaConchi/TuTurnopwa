@@ -3,6 +3,7 @@ import { ref, get, push, remove, runTransaction, set, update } from "firebase/da
 import { useSearchParams } from "react-router-dom";
 import { dbRealtime } from "./firebase";
 import BotonVolver from "./BotonVolver";
+import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 
 import { fechaDMA, fechaHoraLegible, hoyMadrid } from "./utils/formatoFecha";
 import { bonoSinSesion, carpetaReservasBono, motivoFechaFueraDeBono } from "./utils/estadoBono";
@@ -142,6 +143,7 @@ useEffect(() => {
           creadoEn: bonoData.creadoEn || "",
           actualizadoEn: bonoData.actualizadoEn || "",
           orderId: bonoData.orderId || bonoId,
+          ventaAdmin: bonoData.ventaAdmin || null,
           tipoTaller: bonoData.tipoTaller || "",
           subtipo: bonoData.subtipo || "",
           // Clases ya reservadas con el bono, por fecha
@@ -768,6 +770,7 @@ useEffect(() => {
                 <div style={styles.cardResumen}>
                   <span style={styles.label}>Precio</span>
                   <span style={styles.valorGrande}>{bono.precioTotal}€</span>
+                  <EtiquetaVentaAdmin venta={bono.ventaAdmin} />
                 </div>
 
                 <div style={styles.cardResumen}>

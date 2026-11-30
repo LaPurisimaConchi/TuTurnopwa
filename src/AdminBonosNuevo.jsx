@@ -3,6 +3,7 @@ import { ref, get } from "firebase/database";
 import { useNavigate } from "react-router-dom";
 import { dbRealtime } from "./firebase";
 import BotonVolver from "./BotonVolver";
+import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 
 import { fechaDMA } from "./utils/formatoFecha";
 function obtenerEstadoVisibleBono(bono) {
@@ -101,6 +102,7 @@ telefonoUsuario:
                 creadoEn: bono.creadoEn || "",
                 actualizadoEn: bono.actualizadoEn || "",
                 orderId: bono.orderId || bonoId,
+                ventaAdmin: bono.ventaAdmin || null,
                 totalNotas,
                 tieneNotas: totalNotas > 0,
               });
@@ -326,6 +328,7 @@ telefonoUsuario:
                     </p>
                     <p style={styles.cardTexto}>
                       <strong>Precio:</strong> {bono.precioTotal}€
+                      <EtiquetaVentaAdmin venta={bono.ventaAdmin} />
                     </p>
                   </div>
                 </div>

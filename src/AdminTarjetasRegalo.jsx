@@ -11,6 +11,8 @@ import { fechaDMA, hoyMadrid } from "./utils/formatoFecha";
 import { situacionDe } from "./utils/estadoTarjetaRegalo";
 import { AvisoPagoTarjeta, EtiquetaEstadoTarjeta } from "./components/EtiquetasTarjetaRegalo";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
+import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
+import { importeIngresado } from "./utils/ventaAdmin";
 import CancelarTarjetaRegalo from "./components/CancelarTarjetaRegalo";
 
 // Día (en Madrid) en que se canjeó; las tarjetas antiguas pueden no tenerlo
@@ -119,6 +121,7 @@ const AdminTarjetasRegalo = () => {
               !["usada", "canjeado"].includes(String(t.estadoCanje || "").toLowerCase()),
             estadoPago: t.estadoPago || "—",
             precioTotal: Number(t.precioTotal || 0),
+            ventaAdmin: t.ventaAdmin || null,
             uid: uid,
             invitado: userData.invitado === true,
             orderId: orderIdReal,
@@ -130,8 +133,9 @@ const AdminTarjetasRegalo = () => {
             subtipo: t.subtipo || "",
             tipo: t.tipo || "",
             numeroClases: Number(t.numeroClases || 0),
-            nombreUsuario: userData.nombre || "",
-            emailUsuario: userData.email || "",
+            // Vendida en el panel a alguien sin cuenta: el contacto va en la tarjeta
+            nombreUsuario: userData.nombre || t.comprador?.nombre || "",
+            emailUsuario: userData.email || t.comprador?.email || "",
             notasInternas: mapaNotas[orderIdReal] || 0,
           });
         };
@@ -202,7 +206,7 @@ const AdminTarjetasRegalo = () => {
 
   const ingresosEstimados = tarjetasRegalo.reduce((acc, t) => {
     if (String(t.estadoPago).toLowerCase() === "pagado") {
-      return acc + Number(t.precioTotal || 0);
+      return acc + importeIngresado(t, t.precioTotal);
     }
     return acc;
   }, 0);
@@ -411,6 +415,7 @@ const AdminTarjetasRegalo = () => {
                     <span style={styles.cardValue}>
                       {t.nombreUsuario || t.emailUsuario || t.uid}
                       <EtiquetaInvitado invitado={t.invitado} />
+                      <EtiquetaVentaAdmin venta={t.ventaAdmin} />
                     </span>
                   </div>
 
@@ -472,6 +477,7 @@ const AdminTarjetasRegalo = () => {
                       <span style={styles.principal}>
                         {t.nombreUsuario || t.emailUsuario || t.uid}
                         <EtiquetaInvitado invitado={t.invitado} />
+                        <EtiquetaVentaAdmin venta={t.ventaAdmin} />
                       </span>
                       {(t.nombreDestinatario || t.emailDestinatario) && (
                         <span style={styles.secundario}>
