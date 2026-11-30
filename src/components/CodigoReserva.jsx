@@ -12,7 +12,20 @@ const ESPERA_MS = 3000;
 // soloCodigo: sin la explicación de cambiar la fecha (tarjetas regalo, que no tienen fecha);
 // se presenta como la referencia de la compra, para no confundirlo con el código del regalo.
 // esBono: las clases de un bono se cambian desde el perfil, no con el código.
-export default function CodigoReserva({ tipo, grupoId, orderId, className = "", soloCodigo = false, esBono = false }) {
+// sinCorreo: no se ha enviado la confirmación (venta del panel).
+// paraCliente: lo ha vendido un administrador a otra persona (el texto no habla de «tu»);
+// sinEmail: de esa persona no hay correo con el que usar el código.
+export default function CodigoReserva({
+  tipo,
+  grupoId,
+  orderId,
+  className = "",
+  soloCodigo = false,
+  esBono = false,
+  sinCorreo = false,
+  paraCliente = false,
+  sinEmail = false,
+}) {
   const [codigo, setCodigo] = useState("");
   const [copiado, setCopiado] = useState(false);
 
@@ -57,7 +70,7 @@ export default function CodigoReserva({ tipo, grupoId, orderId, className = "", 
   return (
     <div className={`bg-mostaza-suave border border-mostaza rounded-xl p-4 text-sm text-tinta ${className}`}>
       <p className="font-semibold text-base text-tinta mb-1">
-        {soloCodigo ? "Referencia de tu compra" : "Tu código de reserva"}
+        {soloCodigo ? "Referencia de tu compra" : paraCliente ? "Código de la reserva" : "Tu código de reserva"}
       </p>
       <div className="flex items-center gap-3 flex-wrap">
         <span className="font-mono text-2xl tracking-widest font-bold text-tinta select-all">{codigo}</span>
@@ -71,8 +84,17 @@ export default function CodigoReserva({ tipo, grupoId, orderId, className = "", 
       </div>
       {soloCodigo ? (
         <p className="mt-2">
-          No es el código del regalo. Es la referencia que te hemos enviado por correo: guárdala por si necesitas
+          No es el código del regalo. Es la referencia
+          {sinCorreo ? "" : " que te hemos enviado por correo"}: guárdala por si necesitas
           contactar con nosotros sobre esta compra.
+        </p>
+      ) : paraCliente ? (
+        <p className="mt-2">
+          {esBono
+            ? "Las clases del bono se reservan, se cambian y se cancelan desde su perfil, en «Bonos»."
+            : sinEmail
+            ? "No hay correo de esta persona: sin él no podrá cambiar la fecha por la web."
+            : "Con este código y su correo puede cambiar la fecha en «Gestionar reserva», sin iniciar sesión."}
         </p>
       ) : esBono ? (
         <p className="mt-2">

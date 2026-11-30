@@ -12,6 +12,7 @@ import { useNavigate } from "react-router-dom";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import { importeIngresado } from "./utils/ventaAdmin";
+import { euros } from "./utils/formatoPrecio";
 
 
 
@@ -693,7 +694,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
           >
             <div style={styles.reservaCabecera}>
               <p style={styles.reservaClase}>{r.clase}</p>
-              <span style={styles.pagoPrecio}>{r.precioTotal} €</span>
+              <span style={styles.pagoPrecio}>{euros(r.precioTotal || 0)}</span>
             </div>
 
             {r.esGrupo && r.nombreGrupo && <p style={styles.reservaGrupo}>Grupo: {r.nombreGrupo}</p>}
@@ -1048,7 +1049,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
                           detalleDiaSeleccionado.totalReservas !== 1 ? "s" : ""
                         } · ${detalleDiaSeleccionado.totalPlazas} plaza${
                           detalleDiaSeleccionado.totalPlazas !== 1 ? "s" : ""
-                        } · ${detalleDiaSeleccionado.totalIngresos} €`
+                        } · ${euros(detalleDiaSeleccionado.totalIngresos)}`
                       : "No hay reservas confirmadas para este día."}
                   </p>
                 </div>

@@ -111,12 +111,9 @@ export async function aplicarVentaAdmin({ db, auth, orderId, pedido, compra, adm
   for (const [indice, ruta] of rutas.entries()) {
     const snap = await db.ref(ruta).get();
     if (!snap.exists()) continue;
-    const reserva = snap.val() || {};
-    // El importe va en la primera sesión (como el precio) y, en un bono, solo si su
-    // primera sesión lleva precio
-    const llevaImporte = pedido.esBono
-      ? Number(reserva.precioTotal || reserva.precio || 0) > 0
-      : indice === 0;
+    // El importe va en la primera sesión (como el precio). El de un bono no va en sus
+    // reservas: el panel lo suma desde el propio bono
+    const llevaImporte = !pedido.esBono && indice === 0;
     escritura[`${ruta}/ventaAdmin`] = { ...venta, importe: llevaImporte ? importe : 0 };
     if (contacto) {
       Object.assign(escritura, {

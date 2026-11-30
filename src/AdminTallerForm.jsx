@@ -142,6 +142,8 @@ const ICONOS_PESTANAS = {
   visibilidad: "ojo",
 };
 
+const SIN_CATEGORIA = "Elige al menos una categoría.";
+
 export default function AdminTallerForm() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -311,11 +313,17 @@ export default function AdminTallerForm() {
       grupos: gruposAlCambiarTipo(prev, tipo),
     }));
 
-  const alternarCategoria = (id) =>
+  const alternarCategoria = (id) => {
+    // Al marcar una se quita el aviso de que faltaba
+    if (error === SIN_CATEGORIA) {
+      setError("");
+      setPestanaError("");
+    }
     setForm((prev) => ({
       ...prev,
       grupos: prev.grupos.includes(id) ? prev.grupos.filter((g) => g !== id) : [...prev.grupos, id],
     }));
+  };
 
   const cambiarHorario = (dia, valor) =>
     setForm((prev) => ({ ...prev, horarios: { ...prev.horarios, [dia]: valor } }));
@@ -460,7 +468,7 @@ export default function AdminTallerForm() {
     if (esFijo) return "";
     if (!form.nombre.trim()) return fallo("datos", "El nombre es obligatorio.");
     if (!form.id) return fallo("datos", "El identificador es obligatorio.");
-    if (!esBono && !form.grupos.length) return fallo("datos", "Elige al menos una categoría.");
+    if (!esBono && !form.grupos.length) return fallo("datos", SIN_CATEGORIA);
 
     if (esBono) {
       if (!numeroPositivo(form.precioUnico)) return fallo("precios", "Indica el precio del bono.");
