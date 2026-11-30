@@ -1,6 +1,7 @@
 // src/components/useTalleres.js
 import { useEffect, useState } from "react";
 import { cargarTalleres } from "../catalogoTalleres";
+import { enCategoria } from "../categoriasDeSiempre";
 
 // Todos los talleres (ocultos incluidos), para decidir qué se muestra en los
 // listados de siempre. Si no se pueden cargar, esos listados no se filtran.
@@ -33,7 +34,7 @@ export default function useTalleres() {
 
   const dinamicosDelGrupo = (grupo) =>
     estado.talleres.filter(
-      (t) => t.dinamica && t.estado === "activa" && t.grupo === grupo
+      (t) => t.dinamica && t.estado === "activa" && enCategoria(t, grupo)
     );
 
   return { ...estado, visibleEstatico, dinamicosDelGrupo };

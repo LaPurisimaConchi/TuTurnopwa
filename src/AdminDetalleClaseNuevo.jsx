@@ -5,6 +5,7 @@ import { dbRealtime } from "./firebase";
 import BotonVolver from "./BotonVolver";
 import { TALLERES_FIJOS } from "./catalogoTalleres";
 import useCategorias from "./components/useCategorias";
+import { categoriasDe } from "./categoriasDeSiempre";
 
 import { fechaDMA } from "./utils/formatoFecha";
 import { preguntar } from "./utils/avisos";
@@ -64,6 +65,7 @@ useEffect(() => {
       categoria: data.categoria || "Sin categoría",
       dinamica: !!data.dinamica,
       grupo: data.dinamica ? data.grupo || "otros" : TALLERES_FIJOS[id]?.grupo || "",
+      grupos: data.dinamica ? data.grupos || null : null,
       precioDesde: data.precioDesde || "",
       precio: data.precio || "",
       descripcionCorta: data.descripcionCorta || "",
@@ -383,9 +385,12 @@ useEffect(() => {
     return <p style={styles.mensaje}>Clase no encontrada.</p>;
   }
 
-  // La categoría real sale del grupo del taller (no del texto guardado, que puede estar desfasado)
+  // Las categorías reales salen de los ids del taller (no del texto guardado, que puede estar desfasado)
   const tituloCategoria =
-    categorias.find((c) => c.id === clase.grupo)?.titulo || clase.categoria;
+    categoriasDe(clase)
+      .map((id) => categorias.find((c) => c.id === id)?.titulo)
+      .filter(Boolean)
+      .join(" · ") || clase.categoria;
 
   return (
    <div
@@ -426,7 +431,7 @@ useEffect(() => {
         <div style={styles.card}>
           <p><strong>Nombre:</strong> {clase.nombre}</p>
           <p><strong>ID:</strong> {clase.id}</p>
-          <p><strong>Categoría:</strong> {tituloCategoria}</p>
+          <p><strong>{categoriasDe(clase).length > 1 ? "Categorías" : "Categoría"}:</strong> {tituloCategoria}</p>
           <p><strong>Estado:</strong> {clase.estado || "activa"}</p>
           <p>
             <strong>Activa:</strong> {clase.activa ? "Sí" : "No"}
