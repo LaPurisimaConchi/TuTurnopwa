@@ -3,6 +3,7 @@ import { ref, get, push, remove } from "firebase/database";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { dbRealtime } from "./firebase";
 import BotonVolver from "./BotonVolver";
+import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 
 import { fechaDMA, fechaHoraLegible } from "./utils/formatoFecha";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
@@ -131,9 +132,9 @@ const AdminDetalleTarjetaRegaloNuevo = () => {
               tipo: t.tipo || "",
               numeroClases: Number(t.numeroClases || 0),
               procesado: t.procesado ?? false,
-              nombreUsuario: comprador.nombre || "",
+              nombreUsuario: comprador.nombre || t.comprador?.nombre || "",
               invitado: comprador.invitado === true,
-              emailUsuario: comprador.email || "",
+              emailUsuario: comprador.email || t.comprador?.email || "",
             };
           }
         }
@@ -143,6 +144,7 @@ const AdminDetalleTarjetaRegaloNuevo = () => {
         if (encontrada) {
           const raiz = (await get(ref(dbRealtime, `tarjetasRegalo/${encontrada.id}`))).val();
           if (raiz) {
+            encontrada.ventaAdmin = raiz.ventaAdmin || null;
             encontrada.estado = raiz.estadoCanje || encontrada.estado;
             encontrada.cancelada = raiz.cancelada === true;
             encontrada.canceladaEn = raiz.canceladaEn || "";
@@ -362,14 +364,19 @@ const AdminDetalleTarjetaRegaloNuevo = () => {
 
           <Bloque titulo="Comprador">
             <Dato etiqueta="Nombre">
-              <button
-                type="button"
-                className={enlace}
-                onClick={() => navigate(`/admin-detalle-usuario?uid=${tarjeta.uid}`)}
-              >
-                {tarjeta.nombreUsuario || "Ver usuario"}
-              </button>
+              {tarjeta.uid ? (
+                <button
+                  type="button"
+                  className={enlace}
+                  onClick={() => navigate(`/admin-detalle-usuario?uid=${tarjeta.uid}`)}
+                >
+                  {tarjeta.nombreUsuario || "Ver usuario"}
+                </button>
+              ) : (
+                tarjeta.nombreUsuario || "Sin cuenta"
+              )}
               <EtiquetaInvitado invitado={tarjeta.invitado} />
+              <EtiquetaVentaAdmin venta={tarjeta.ventaAdmin} />
             </Dato>
             <Dato etiqueta="Email">{tarjeta.emailUsuario}</Dato>
           </Bloque>

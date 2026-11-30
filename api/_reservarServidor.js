@@ -41,6 +41,7 @@ const RESERVADOS = [
   "sobreaforo",
   "codigoReserva",
   "pagoAdmin",
+  "ventaAdmin",
 ];
 
 export const fallo = (status, error, extra = {}) => ({ ok: false, status, error, codigo: "error", ...extra });

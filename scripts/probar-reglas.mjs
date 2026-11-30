@@ -104,6 +104,7 @@ await caso("crear reserva pendiente con método", true, pedir("PATCH", `${F}/tor
 await caso("crear reserva Confirmada", false, pedir("PUT", `${F}/-Nueva4`, ANON_A, pendiente("uidA", { estado: "Confirmada", estadoPago: "pagado" })));
 await caso("crear reserva a nombre de otro", false, pedir("PUT", `${F}/-Nueva5`, ANON_A, pendiente("uidB")));
 await caso("crear reserva que guarda plaza (reservadaHasta)", false, pedir("PUT", `${F}/-Nueva6`, ANON_A, pendiente("uidA", { reservadaHasta: "2099-01-01T00:00:00Z" })));
+await caso("crear reserva marcándose como venta del panel", false, pedir("PUT", `${F}/-Nueva7`, ANON_A, pendiente("uidA", { ventaAdmin: { cuentaIngresos: false } })));
 await caso("crear reserva recuperable", false, pedir("PUT", `${F}/-Nueva7`, ANON_A, pendiente("uidA", { cancelacionEstudio: { motivo: "x" } })));
 await caso("crear reserva sin clave de push", false, pedir("PUT", `${F}/miClave`, ANON_A, pendiente("uidA")));
 await caso("confirmar una reserva existente", false, pedir("PATCH", `${F}/-Existente`, ANON_A, { estado: "Confirmada" }));

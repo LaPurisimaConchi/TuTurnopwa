@@ -288,6 +288,18 @@ async function enlacesPdfTarjetaRegalo() {
   }
 }
 
+// En una venta hecha desde el panel para alguien sin cuenta, el contacto va en la propia
+// reserva (o en `comprador`, en las tarjetas regalo)
+export async function contactoDeLaCompra(uid, registro) {
+  const cuenta = await datosDelCliente(uid);
+  if (!registro?.ventaAdmin) return cuenta;
+  const apuntado = registro.comprador || registro;
+  return {
+    nombre: cuenta.nombre || apuntado.nombre || apuntado.nombreReserva || "",
+    email: cuenta.email || String(apuntado.email || "").trim(),
+  };
+}
+
 /**
  * Envía el correo de confirmación de una reserva, una sola vez por pedido.
  * Devuelve true si se envió. No lanza nunca.
@@ -308,7 +320,7 @@ export async function enviarCorreoReserva({ reserva, uid, orderId, tipo = "reser
     );
     if (!reclamo.committed) return false;
 
-    const { nombre, email } = await datosDelCliente(uid || reserva.uid);
+    const { nombre, email } = await contactoDeLaCompra(uid || reserva.uid, reserva);
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       console.warn("Correo reserva: la persona no tiene email.", { orderId });
       await marca.remove();
@@ -476,7 +488,7 @@ export async function enviarCorreoCancelacion({ reserva, orderId, motivo, codigo
       return { estado: "sin_clave", email: "" };
     }
 
-    const { nombre, email: emailPerfil } = await datosDelCliente(reserva.uid);
+    const { nombre, email: emailPerfil } = await contactoDeLaCompra(reserva.uid, reserva);
     const email = emailPerfil || String(reserva.email || "").trim();
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       console.warn("Correo cancelación: la persona no tiene email.", { orderId });
@@ -604,7 +616,7 @@ export async function enviarCorreoTarjetaCancelada({ tarjeta, orderId }) {
       return { estado: "sin_clave", email: "" };
     }
 
-    const { nombre, email } = await datosDelCliente(tarjeta.uidComprador);
+    const { nombre, email } = await contactoDeLaCompra(tarjeta.uidComprador, tarjeta);
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       console.warn("Correo tarjeta cancelada: la persona no tiene email.", { orderId });
       return { estado: "sin_email", email: "" };

@@ -118,8 +118,9 @@ const ConfirmacionPago = () => {
           console.error("Error al cargar la confirmación del pago:", error);
         }
         if (cancelado) return;
-        // Lo que no queda en el perfil (p. ej. un grupo) se enseña como reserva
-        if (!encontrado) setOrderIdReserva(pedido);
+        // Lo que no queda en el perfil (p. ej. un grupo) se enseña como reserva, salvo una
+        // tarjeta vendida a otra persona: de esa solo se enseña el código de la tarjeta
+        if (!encontrado && !location.state?.codigoTarjetaVendida) setOrderIdReserva(pedido);
         setCargando(false);
         return;
       }
@@ -315,8 +316,19 @@ const ConfirmacionPago = () => {
 
             {location.state?.pagoSimuladoPorAdministrador ? (
               <p style={styles.text}>
-                Pago de prueba confirmado para la cuenta de administrador; no se
-                ha realizado ningún cargo.
+                {location.state.paraCliente
+                  ? `Compra registrada a nombre de ${location.state.paraCliente}`
+                  : "Compra de administrador confirmada"}
+                ; no se ha hecho ningún cargo por la web.
+                {location.state.motivoSinCuenta === "sin_confirmar"
+                  ? " Su cuenta no ha confirmado el correo, así que no aparecerá en su perfil."
+                  : ""}
+              </p>
+            ) : null}
+
+            {location.state?.codigoTarjetaVendida ? (
+              <p style={styles.text}>
+                Código de la tarjeta regalo: <strong>{location.state.codigoTarjetaVendida}</strong>
               </p>
             ) : null}
 
