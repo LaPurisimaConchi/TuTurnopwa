@@ -74,9 +74,8 @@ const ConfirmacionPago = () => {
         return;
       }
 
-      // Quien reserva con una tarjeta regalo, o el admin con un pago de prueba, ya viene
-      // con la reserva hecha: no se espera ningún aviso del TPV
-      if (esCanje || esPagoSimulado) {
+      // Quien reserva con una tarjeta regalo ya viene con la reserva hecha
+      if (esCanje) {
         setOrderIdReserva(pedido);
         setCargando(false);
         return;
@@ -108,6 +107,22 @@ const ConfirmacionPago = () => {
         }
         return false;
       };
+
+      // El pago de prueba del admin ya está confirmado (no se espera al TPV), pero hay que
+      // mirar qué se ha comprado: una tarjeta regalo enseña su código, no el de reserva
+      if (esPagoSimulado) {
+        let encontrado = false;
+        try {
+          encontrado = await buscarPedido();
+        } catch (error) {
+          console.error("Error al cargar la confirmación del pago:", error);
+        }
+        if (cancelado) return;
+        // Lo que no queda en el perfil (p. ej. un grupo) se enseña como reserva
+        if (!encontrado) setOrderIdReserva(pedido);
+        setCargando(false);
+        return;
+      }
 
       let intentos = 0;
       const consultar = async () => {
