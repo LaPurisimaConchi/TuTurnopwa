@@ -13,6 +13,7 @@ import {
   DESCRIPCION_DE_SIEMPRE,
   GRUPOS_TALLER,
   ordenDeSiempre,
+  enCategoria,
   registrosDeMigracion,
 } from "./categoriasDeSiempre";
 import { generarId } from "./utils/fichaTaller";
@@ -244,7 +245,7 @@ export async function migrarCategoriasDeSiempre(ids) {
 // Talleres (ocultos incluidos) que usan la categoría
 export async function talleresDeCategoria(id) {
   const talleres = await cargarTalleres({ incluirOcultos: true });
-  return talleres.filter((t) => t.grupo === id);
+  return talleres.filter((t) => enCategoria(t, id));
 }
 
 // Solo se borra una categoría vacía: los talleres no se quedan sin categoría
@@ -259,7 +260,7 @@ export async function borrarCategoria(id) {
 
   if (usados.length) {
     throw new Error(
-      `Tiene ${usados.length} ${usados.length === 1 ? "taller" : "talleres"}. Cámbialos de categoría antes de borrarla.`
+      `Tiene ${usados.length} ${usados.length === 1 ? "taller" : "talleres"}. Quítales esta categoría antes de borrarla.`
     );
   }
 

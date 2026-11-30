@@ -5,7 +5,7 @@
 // (api/_pedidoServidor.js), que calcula con ella el importe de cada pedido.
 
 // Categorías que vienen con la web (definidas aparte para poder usarlas desde scripts)
-import { GRUPOS_TALLER } from "./categoriasDeSiempre.js";
+import { GRUPOS_TALLER, categoriasDe } from "./categoriasDeSiempre.js";
 import { monograficoVisible } from "./utils/monografico.js";
 import { hoyMadrid } from "./utils/formatoFecha.js";
 
@@ -302,12 +302,14 @@ export function normalizarTaller(id, clase = {}) {
   if (!fijo && !clase.dinamica) return null;
 
   const orden = Number(leerCampo(clase, "orden"));
+  const grupo = clase.dinamica ? clase.grupo || "otros" : fijo.grupo;
 
   return {
     ...clase,
     id,
     nombre: leerCampo(clase, "nombre") || fijo?.nombre || id,
-    grupo: clase.dinamica ? clase.grupo || "otros" : fijo.grupo,
+    grupo,
+    grupos: categoriasDe({ grupo, grupos: clase.dinamica ? clase.grupos : null }),
     ruta: clase.dinamica ? `/taller/${id}` : fijo.ruta,
     rutaReserva: clase.dinamica ? `/reservar/${id}` : "",
     sesiones: Number(clase.sesiones || fijo?.sesiones || 1),

@@ -17,6 +17,7 @@ import {
   ordenarCategorias,
   unirCategorias,
 } from "./categoriasTalleres";
+import { enCategoria } from "./categoriasDeSiempre";
 import { preguntar } from "./utils/avisos";
 
 const input = "w-full border border-gray-300 rounded-xl px-3 py-2 text-base bg-white";
@@ -63,7 +64,7 @@ export default function AdminCategorias() {
     cargar();
   }, [cargar]);
 
-  const numTalleres = (id) => talleres.filter((t) => t.grupo === id).length;
+  const numTalleres = (id) => talleres.filter((t) => enCategoria(t, id)).length;
 
   // Las que se gestionan desde el panel: las nuevas y las de siempre ya migradas
   const propiasGuardadas = unirCategorias(registros).filter((c) => c.propia);

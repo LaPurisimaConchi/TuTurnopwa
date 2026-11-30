@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import BotonVolver from "./BotonVolver";
 import { cargarMiniatura, TALLERES_FIJOS } from "./catalogoTalleres";
 import { cargarCategorias } from "./categoriasTalleres";
+import { categoriasDe, enCategoria } from "./categoriasDeSiempre";
 import { fechaDMA } from "./utils/formatoFecha";
 
 const IMAGENES_CLASE = {
@@ -107,6 +108,7 @@ listaClases.push({
   id: claseId,
   nombre,
   grupo: claseData.grupo || TALLERES_FIJOS[claseId]?.grupo || "",
+  grupos: claseData.grupos || null,
   categoria: claseData.categoria || "Sin categoría",
   precioDesde: claseData.precioDesde || "",
   precio: claseData.precio ?? "",
@@ -243,7 +245,9 @@ listaClases.push({
   const opcionesFiltro = useMemo(() => {
     const cuenta = {};
     clasesConResumen.forEach((c) => {
-      cuenta[c.grupo] = (cuenta[c.grupo] || 0) + 1;
+      categoriasDe(c).forEach((id) => {
+        cuenta[id] = (cuenta[id] || 0) + 1;
+      });
     });
 
     const conocidas = new Set(categorias.map((c) => c.id));
@@ -251,7 +255,7 @@ listaClases.push({
       .filter((c) => cuenta[c.id])
       .map((c) => ({ id: c.id, titulo: c.titulo, total: cuenta[c.id] }));
 
-    const sueltas = clasesConResumen.filter((c) => !conocidas.has(c.grupo)).length;
+    const sueltas = clasesConResumen.filter((c) => !categoriasDe(c).some((id) => conocidas.has(id))).length;
     if (sueltas > 0) opciones.push({ id: "sin", titulo: "Sin categoría", total: sueltas });
 
     return opciones;
@@ -261,9 +265,9 @@ listaClases.push({
     if (filtroCategoria === "todas") return clasesConResumen;
     if (filtroCategoria === "sin") {
       const conocidas = new Set(categorias.map((c) => c.id));
-      return clasesConResumen.filter((c) => !conocidas.has(c.grupo));
+      return clasesConResumen.filter((c) => !categoriasDe(c).some((id) => conocidas.has(id)));
     }
-    return clasesConResumen.filter((c) => c.grupo === filtroCategoria);
+    return clasesConResumen.filter((c) => enCategoria(c, filtroCategoria));
   }, [clasesConResumen, categorias, filtroCategoria]);
 
   const formatearPrecios = (clase) => {
@@ -633,7 +637,12 @@ listaClases.push({
                 >
                   <div>
                     <h2 style={styles.nombre}>{clase.nombre}</h2>
-                    <p style={styles.categoria}>{clase.categoria}</p>
+                    <p style={styles.categoria}>
+                      {categoriasDe(clase)
+                        .map((id) => categorias.find((c) => c.id === id)?.titulo)
+                        .filter(Boolean)
+                        .join(" · ") || clase.categoria}
+                    </p>
 
                     {notasPorClase[clase.id] > 0 && (
                       <span style={styles.badgeNotas}>

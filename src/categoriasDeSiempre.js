@@ -24,6 +24,15 @@ export const GRUPOS_TALLER = [
   },
 ];
 
+// Un taller puede estar en varias categorías: `grupos` las lleva todas y `grupo` es la
+// principal (la primera). Las fichas anteriores solo tienen `grupo`.
+export function categoriasDe(taller) {
+  const extra = Object.values(taller?.grupos || {});
+  return [...new Set([taller?.grupo, ...extra].filter(Boolean))];
+}
+
+export const enCategoria = (taller, id) => categoriasDe(taller).includes(id);
+
 // Textos que llevaban en sus listados
 export const DESCRIPCION_DE_SIEMPRE = {
   crear_piezas: "Entra aquí para ver todas las clases disponibles y reservar tu plaza",

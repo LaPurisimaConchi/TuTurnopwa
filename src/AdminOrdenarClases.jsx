@@ -8,6 +8,7 @@ import { dbRealtime } from "./firebase";
 import BotonVolver from "./BotonVolver";
 import { GRUPOS_TALLER, cargarTalleres } from "./catalogoTalleres";
 import { cargarCategorias } from "./categoriasTalleres";
+import { categoriasDe, enCategoria } from "./categoriasDeSiempre";
 import useMiniaturasTalleres from "./components/useMiniaturasTalleres";
 
 export default function AdminOrdenarClases() {
@@ -56,7 +57,7 @@ export default function AdminOrdenarClases() {
 
   // Lo que se ve: todos, o solo los de la categoría elegida
   const visibles = useMemo(
-    () => (filtro === "todas" ? lista : lista.filter((t) => t.grupo === filtro)),
+    () => (filtro === "todas" ? lista : lista.filter((t) => enCategoria(t, filtro))),
     [lista, filtro]
   );
 
@@ -176,7 +177,7 @@ export default function AdminOrdenarClases() {
         {!cargando && lista.length > 0 && (
           <div className="mb-4">
             <div className="flex gap-2 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:justify-center [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {[{ id: "todas", titulo: "Todos" }, ...categorias.filter((c) => lista.some((t) => t.grupo === c.id))].map((c) => (
+              {[{ id: "todas", titulo: "Todos" }, ...categorias.filter((c) => lista.some((t) => enCategoria(t, c.id)))].map((c) => (
                 <button
                   key={c.id}
                   type="button"
@@ -235,7 +236,7 @@ export default function AdminOrdenarClases() {
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-tinta truncate">{t.nombre}</p>
                     <p className="text-xs text-tinta-suave truncate">
-                      {tituloCategoria(t.grupo)}
+                      {categoriasDe(t).map(tituloCategoria).join(" · ")}
                       {t.estado !== "activa" && " · Oculto"}
                       {t.estado === "activa" && !t.enPortada && " · No sale en portada"}
                     </p>
