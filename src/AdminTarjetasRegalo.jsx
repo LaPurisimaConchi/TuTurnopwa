@@ -12,7 +12,8 @@ import { situacionDe } from "./utils/estadoTarjetaRegalo";
 import { AvisoPagoTarjeta, EtiquetaEstadoTarjeta } from "./components/EtiquetasTarjetaRegalo";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
-import { importeIngresado } from "./utils/ventaAdmin";
+import { ingresoDeTarjeta } from "./utils/ventaAdmin";
+import { euros } from "./utils/formatoPrecio";
 import CancelarTarjetaRegalo from "./components/CancelarTarjetaRegalo";
 
 // Día (en Madrid) en que se canjeó; las tarjetas antiguas pueden no tenerlo
@@ -122,6 +123,7 @@ const AdminTarjetasRegalo = () => {
             estadoPago: t.estadoPago || "—",
             precioTotal: Number(t.precioTotal || 0),
             ventaAdmin: t.ventaAdmin || null,
+            descuentoIngresos: t.descuentoIngresos || null,
             uid: uid,
             invitado: userData.invitado === true,
             orderId: orderIdReal,
@@ -206,7 +208,7 @@ const AdminTarjetasRegalo = () => {
 
   const ingresosEstimados = tarjetasRegalo.reduce((acc, t) => {
     if (String(t.estadoPago).toLowerCase() === "pagado") {
-      return acc + importeIngresado(t, t.precioTotal);
+      return acc + ingresoDeTarjeta(t);
     }
     return acc;
   }, 0);
@@ -218,13 +220,22 @@ const AdminTarjetasRegalo = () => {
     setFiltroEstadoPago("");
   };
 
-  const marcarCancelada = (id) => {
+  const marcarCancelada = (id, descuentoIngresos) => {
     setTarjetasRegalo((lista) =>
       lista.map((t) =>
-        t.id === id ? { ...t, cancelada: true, estado: "cancelada", sePuedeCancelar: false } : t
+        t.id === id
+          ? { ...t, cancelada: true, estado: "cancelada", sePuedeCancelar: false, descuentoIngresos }
+          : t
       )
     );
   };
+
+  const textoDescuento = (t) =>
+    t.cancelada && t.descuentoIngresos ? (
+      <span className="block text-xs font-normal text-red-700">
+        Descontados {euros(t.descuentoIngresos.importe)}
+      </span>
+    ) : null;
 
   const botonCancelar = (t) =>
     t.sePuedeCancelar ? (
@@ -384,7 +395,9 @@ const AdminTarjetasRegalo = () => {
                     <p style={styles.cardFecha}>Comprada el {fechaDMA(t.fecha)}</p>
                   </div>
 
-                  <div style={styles.cardPrecio}>{t.precioTotal}€</div>
+                  <div style={styles.cardPrecio}>
+                    {t.precioTotal}€{textoDescuento(t)}
+                  </div>
                 </div>
 
                 <div style={styles.cardGrid}>
@@ -506,6 +519,7 @@ const AdminTarjetasRegalo = () => {
                     </td>
                     <td style={styles.td}>
                       <span style={styles.principal}>{t.precioTotal}€</span>
+                      {textoDescuento(t)}
                       {botonCancelar(t)}
                     </td>
                   </tr>
