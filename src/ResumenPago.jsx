@@ -258,6 +258,9 @@ export default function ResumenPago() {
             orderId,
             codigoTarjetaVendida: simulado.codigoTarjeta || "",
             paraCliente: venta.destino === "cliente" ? venta.cliente.nombre.trim() : "",
+            tipoCompra: tipoPedido,
+            sinCorreo: !venta.enviarCorreo,
+            clienteSinEmail: venta.destino === "cliente" && !venta.cliente.email.trim(),
             motivoSinCuenta: simulado.motivoSinCuenta || "",
           },
         });

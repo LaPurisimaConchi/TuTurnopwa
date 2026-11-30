@@ -14,6 +14,14 @@ import CodigoReserva from "./components/CodigoReserva";
 import { leerTipoPagoEnCurso } from "./utils/pagoServidor";
 import { BotonPlantilla, usePlantillasTarjetaRegalo } from "./components/DescargasTarjetaRegalo";
 
+// Lo que ve un administrador al vender algo a otra persona, según lo vendido
+const COMPRAS = {
+  reserva: { titulo: "Reserva registrada", texto: "La reserva está confirmada" },
+  grupo: { titulo: "Reserva de grupo registrada", texto: "La reserva del grupo está confirmada", ruta: "/admin-reservas-grupos" },
+  bono: { titulo: "Bono registrado", texto: "El bono queda activo, con la primera clase reservada,", ruta: "/admin-bonos-nuevo" },
+  tarjeta_regalo: { titulo: "Tarjeta regalo registrada", texto: "La tarjeta regalo queda", ruta: "/admin-tarjetas-regalo" },
+};
+
 const ConfirmacionPago = () => {
   const plantillasTarjeta = usePlantillasTarjetaRegalo();
   const navigate = useNavigate();
@@ -29,6 +37,9 @@ const ConfirmacionPago = () => {
   const [esBono, setEsBono] = useState(false);
   // Pago de prueba del administrador (no pasa por el TPV)
   const esPagoSimulado = !!location.state?.pagoSimuladoPorAdministrador;
+  // Venta del panel a nombre de otra persona: no se habla de «tu reserva»
+  const cliente = esPagoSimulado ? location.state.paraCliente || "" : "";
+  const compra = COMPRAS[location.state?.tipoCompra] || COMPRAS.reserva;
   // Reserva hecha canjeando una tarjeta regalo: no hay pago
   const esCanje = !!(location.state?.desdeTarjeta || location.state?.usandoTarjetaRegalo);
 
@@ -118,9 +129,9 @@ const ConfirmacionPago = () => {
           console.error("Error al cargar la confirmación del pago:", error);
         }
         if (cancelado) return;
-        // Lo que no queda en el perfil (p. ej. un grupo) se enseña como reserva, salvo una
-        // tarjeta vendida a otra persona: de esa solo se enseña el código de la tarjeta
-        if (!encontrado && !location.state?.codigoTarjetaVendida) setOrderIdReserva(pedido);
+        // Lo que no queda en el perfil (p. ej. un grupo) se enseña como reserva. Las
+        // ventas a otra persona tienen su propia vista
+        if (!encontrado) setOrderIdReserva(pedido);
         setCargando(false);
         return;
       }
@@ -207,6 +218,49 @@ const ConfirmacionPago = () => {
             <h1 style={styles.title}>Comprobando pago...</h1>
             <p style={styles.text}>Estamos preparando la información.</p>
           </>
+        ) : cliente ? (
+          <>
+            <h1 style={styles.title}>{compra.titulo}</h1>
+            <p style={styles.text}>
+              {compra.texto} a nombre de {cliente}. No se ha hecho ningún cargo por la web
+              {location.state.sinCorreo ? " ni se ha enviado la confirmación" : ""}.
+              {location.state.motivoSinCuenta === "sin_confirmar"
+                ? " Su cuenta no ha confirmado el correo, así que no aparecerá en su perfil."
+                : ""}
+            </p>
+
+            {location.state.codigoTarjetaVendida ? (
+              <>
+                <p style={{ ...styles.label, marginBottom: 8 }}>
+                  <strong>Código para regalar:</strong>
+                </p>
+                <div style={styles.codigoBox}>{location.state.codigoTarjetaVendida}</div>
+              </>
+            ) : (
+              <CodigoReserva
+                tipo="pedido"
+                orderId={String(location.state.orderId || "")}
+                esBono={location.state.tipoCompra === "bono"}
+                paraCliente
+                sinEmail={location.state.clienteSinEmail}
+                className="my-4 text-left"
+              />
+            )}
+
+            <div style={styles.botones}>
+              <button onClick={() => navigate("/portada")} style={styles.botonPrincipal}>
+                Seguir reservando
+              </button>
+              <button
+                onClick={() =>
+                  navigate(compra.ruta || `/admin-detalle-reserva?id=${location.state.orderId}`)
+                }
+                style={styles.botonSecundario}
+              >
+                Ver en el panel
+              </button>
+            </div>
+          </>
         ) : esTarjetaRegalo && tarjeta ? (
           <>
             <h1 style={styles.title}>¡Pago realizado con éxito!</h1>
@@ -270,6 +324,7 @@ const ConfirmacionPago = () => {
                 tipo="pedido"
                 orderId={String(tarjeta.orderId || tarjeta.id)}
                 soloCodigo
+                sinCorreo={!!location.state?.sinCorreo}
                 className="my-4 text-left"
               />
             ) : null}
@@ -316,19 +371,7 @@ const ConfirmacionPago = () => {
 
             {location.state?.pagoSimuladoPorAdministrador ? (
               <p style={styles.text}>
-                {location.state.paraCliente
-                  ? `Compra registrada a nombre de ${location.state.paraCliente}`
-                  : "Compra de administrador confirmada"}
-                ; no se ha hecho ningún cargo por la web.
-                {location.state.motivoSinCuenta === "sin_confirmar"
-                  ? " Su cuenta no ha confirmado el correo, así que no aparecerá en su perfil."
-                  : ""}
-              </p>
-            ) : null}
-
-            {location.state?.codigoTarjetaVendida ? (
-              <p style={styles.text}>
-                Código de la tarjeta regalo: <strong>{location.state.codigoTarjetaVendida}</strong>
+                Compra de administrador confirmada; no se ha hecho ningún cargo por la web.
               </p>
             ) : null}
 

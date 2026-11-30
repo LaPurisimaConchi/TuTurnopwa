@@ -74,6 +74,19 @@ function contarReservasGrupo(acc, gruposSnap) {
   });
 }
 
+// Los bonos no suman por sus reservas (van a 0 €): se cuentan desde el propio bono, con
+// su precio o, si lo vendió un administrador, con lo cobrado
+function contarBonos(acc, usuariosSnap) {
+  if (!usuariosSnap?.exists()) return;
+
+  usuariosSnap.forEach((usuarioSnap) => {
+    Object.values(usuarioSnap.val()?.bonos || {}).forEach((bono) => {
+      if (String(bono?.estadoPago || "").toLowerCase() !== "pagado") return;
+      acc.ingresosEstimados += importeIngresado(bono, importeDe(bono));
+    });
+  });
+}
+
 const ESTADOS_PAGO_CERRADOS = ["pagado", "pagado_manual", "cancelado"];
 const HORAS_AVISO_PLAZO = 48;
 
@@ -160,6 +173,7 @@ export function calcularEstadisticas({
 
   contarReservasNormales(acc, reservasSnap);
   contarReservasGrupo(acc, reservasGruposSnap);
+  contarBonos(acc, usuariosSnap);
 
   acc.gruposPagoPendiente.sort(
     (a, b) => new Date(a.limite) - new Date(b.limite)

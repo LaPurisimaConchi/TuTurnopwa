@@ -15,6 +15,7 @@ import "./AdminDashboard.css";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import { importeIngresado } from "./utils/ventaAdmin";
+import { euros } from "./utils/formatoPrecio";
 import { preguntar } from "./utils/avisos";
 
 const grupoCancelado = (r) => r.cancelada === true || r.estado === "Cancelada";
@@ -871,7 +872,7 @@ const guardarPlazoPago = async (r) => {
                 ["Total reservas grupo", resumen.totalReservas, "usuarios", "terracota"],
                 ["Pendientes", resumen.pendientes, "historial", "mostaza"],
                 ["Pagadas", resumen.pagadas, "confirmado", "verde"],
-                ["Ingresos estimados grupo", `${resumen.ingresosEstimados}€`, "euro", "azul"],
+                ["Ingresos estimados grupo", euros(resumen.ingresosEstimados), "euro", "azul"],
               ].map(([etiqueta, valor, icono, tono]) => (
                 <div key={etiqueta} className="pa-card">
                   <div className="pa-card-cabecera">
