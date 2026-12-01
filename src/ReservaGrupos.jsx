@@ -24,6 +24,7 @@ import SelectorDiaReserva from "./components/SelectorDiaReserva";
 import SelectorTurnoReserva from "./components/SelectorTurnoReserva";
 import BotonConfirmarReserva from "./components/BotonConfirmarReserva";
 import DatosContactoInvitado from "./components/DatosContactoInvitado";
+import IconoWhatsApp from "./components/IconoWhatsApp";
 import { leerDatosContacto } from "./utils/invitado";
 
 import { fechaDMA } from "./utils/formatoFecha";
@@ -93,7 +94,6 @@ export default function ReservaGrupos() {
   const [telefono, setTelefono] = useState("");
   const [email, setEmail] = useState("");
   const [notas, setNotas] = useState("");
-  const [contactoConfirmado, setContactoConfirmado] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
   // Sin cuenta, los datos de contacto se piden al confirmar (como en las demás
@@ -288,6 +288,8 @@ export default function ReservaGrupos() {
 
   const faltaOpcion = opciones.lista.length > 0 && !opcionId;
 
+  // Los campos de texto obligatorios no apagan el botón: al pulsarlo, el formulario
+  // señala el que falta
   const deshabilitado =
     !!errorContexto ||
     !contextoCargado ||
@@ -298,11 +300,8 @@ export default function ReservaGrupos() {
     !horario ||
     diaNoDisponible ||
     faltanPersonasDia ||
-    (pedirContacto && (!nombreReserva.trim() || !telefono.trim())) ||
-    !nombreGrupo.trim() ||
     personasNum < MIN_PERSONAS ||
-    !(precioUnitario > 0) ||
-    !contactoConfirmado;
+    !(precioUnitario > 0);
 
   const pedirDatosInvitado = () =>
     new Promise((resolve) => {
@@ -351,10 +350,6 @@ export default function ReservaGrupos() {
     }
     if (!(precioUnitario > 0)) {
       alert("No se ha podido calcular el precio del taller.");
-      return;
-    }
-    if (!contactoConfirmado) {
-      alert("Debes confirmar antes que ya has contactado con Berto por WhatsApp.");
       return;
     }
 
@@ -407,7 +402,6 @@ export default function ReservaGrupos() {
         precioUnitario,
         precioTotal,
         notas: notas || "",
-        contactoConfirmado: true,
         estado: "Pendiente",
         estadoPago: "pendiente",
         plazasPagadas: personasNum,
@@ -677,26 +671,18 @@ export default function ReservaGrupos() {
 
             <div className="bg-[#f7f7f7] border border-gray-200 rounded-xl p-3">
               <p className="text-sm text-tinta mb-3">
-                Antes de pagar, habla con Berto por WhatsApp para confirmar el taller, el horario
-                y cualquier detalle.
+                Si tenéis alguna duda, petición especial o detalle que debamos conocer, contactad
+                con Berto por WhatsApp antes de formalizar la reserva y realizar el pago.
               </p>
               <a
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center w-full px-5 py-2 rounded-full bg-[#128C7E] text-white font-semibold hover:bg-[#0e6f64] transition"
+                className="inline-flex items-center justify-center gap-2 w-full px-5 py-2 rounded-full bg-[#128C7E] text-white font-semibold hover:bg-[#0e6f64] transition"
               >
+                <IconoWhatsApp className="shrink-0" />
                 Hablar con Berto por WhatsApp
               </a>
-              <label className="flex items-start mt-3 text-sm text-tinta">
-                <input
-                  type="checkbox"
-                  className="mr-3 -mt-0.5 sm:mt-0"
-                  checked={contactoConfirmado}
-                  onChange={(e) => setContactoConfirmado(e.target.checked)}
-                />
-                <span>Ya he contactado con Berto y he concretado los detalles de la reserva.</span>
-              </label>
             </div>
 
             <BotonConfirmarReserva guardando={guardando} deshabilitado={deshabilitado} />
