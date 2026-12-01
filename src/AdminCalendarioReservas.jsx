@@ -837,7 +837,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
                 : "Pulsa otro día para empezar una nueva selección."}
             </span>
           )}
-          <span style={{ fontSize: 12, color: "#777" }}>Personas de mañana (sol, turnos que empiezan antes de las 15:00) y de tarde (luna): verde = hay sitio · naranja = casi lleno · rojo = turno completo (aforo o cupo){isMobile ? " · punto: rojo cerrado, naranja por horas, verde abierto" : ""}</span>
+          <span style={{ fontSize: 12, color: "#777" }}>Personas de mañana (sol, turnos que empiezan antes de las 15:00) y de tarde (luna): verde = hay sitio · naranja = casi lleno · rojo = turno completo (aforo o cupo){isMobile ? " · punto: rojo bloqueado, naranja por horas, verde habilitado" : ""}</span>
         </div>
 
         {cargando ? (
@@ -920,7 +920,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
                   });
                   const hayDatos = franjas.some((f) => f.lista.length || f.ocupada);
                   const cerradoEntero = bloqueo?.bloqueado && !bloqueoEsParcial(bloqueo);
-                  // Un día cerrado sin nada reservado se queda solo con su etiqueta
+                  // Un día bloqueado sin nada reservado se queda solo con su etiqueta
                   const franjasVisibles =
                     cerradoEntero && !hayDatos
                       ? []
@@ -930,9 +930,9 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
                   const estadoDia = bloqueoEsParcial(bloqueo)
                     ? { texto: "Por horas", color: "#8a5a00", fondo: "#fdebc8" }
                     : bloqueo?.bloqueado
-                    ? { texto: "Cerrado", color: "#a3281c", fondo: "#f8d7d3" }
+                    ? { texto: "Bloqueado", color: "#a3281c", fondo: "#f8d7d3" }
                     : habilitadas[celda.fechaISO]?.habilitada
-                    ? { texto: "Abierto", color: "#2f6b2f", fondo: "#d9eed4" }
+                    ? { texto: "Habilitado", color: "#2f6b2f", fondo: "#d9eed4" }
                     : Object.keys(cupos[celda.fechaISO] || {}).length
                     ? { texto: "Cupo", color: "#5b3a8a", fondo: "#ece3f7" }
                     : null;
@@ -954,11 +954,11 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
                       : ["Sin reservas"]),
                     ...Object.entries(cupos[celda.fechaISO] || {}).map(([t, n]) => `Cupo ${t === CUPO_TODO_EL_DIA ? "todo el día" : t}: ${n} plazas`),
                     bloqueoEsParcial(bloqueo)
-                      ? "Cerrado por horas"
+                      ? "Bloqueado por horas"
                       : bloqueo?.bloqueado
-                      ? "Cerrado"
+                      ? "Bloqueado"
                       : habilitadas[celda.fechaISO]?.habilitada
-                      ? "Abierto a mano"
+                      ? "Habilitado a mano"
                       : "",
                   ]
                     .filter(Boolean)
@@ -1422,6 +1422,7 @@ const styles = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "flex-start",
+    flexWrap: "wrap",
     gap: 4,
   },
   diaPunto: {
