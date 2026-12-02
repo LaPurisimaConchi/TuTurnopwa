@@ -17,7 +17,9 @@ const FUC = process.env.TPV_FUC || "368564464";
 const TERMINAL = process.env.TPV_TERMINAL || "001";
 const CURRENCY = "978";
 const TPV_URL = process.env.TPV_URL || "https://sis.redsys.es/sis/realizarPago";
-const APP_BASE_URL = (process.env.APP_BASE_URL || "https://app.lapurisimaconchi.com").replace(/\/+$/, "");
+// Dominio del aviso de Redsys: tiene que servir /api sin redirigir (Redsys no sigue
+// redirecciones). app.lapurisimaconchi.com redirige entero a www, también /api.
+const APP_BASE_URL = (process.env.APP_BASE_URL || "https://www.lapurisimaconchi.com").replace(/\/+$/, "");
 // Query opcional para la URL de notificación (p. ej. el bypass de la protección de Vercel en staging)
 const NOTIFY_QUERY = process.env.TPV_NOTIFY_QUERY || "";
 
