@@ -24,7 +24,7 @@ primero y se repite justo antes de las reglas.
 
 ### Antes de fusionar
 - [ ] Authentication → Configuración → **Dominios autorizados**: el dominio de producción
-  (`app.lapurisimaconchi.com`). Sin él, el enlace del correo confirma igual pero no vuelve a `/login`.
+  (`www.lapurisimaconchi.com`). Sin él, el enlace del correo confirma igual pero no vuelve a `/login`.
 - [ ] **Páginas de los enlaces**: los correos de confirmar el correo y de «¿Has olvidado tu contraseña?» los envía
   `api/_correoVerificacion.js` (Resend) y sus enlaces llevan a `/auth/accion` (`src/AccionCuenta.jsx`) en el mismo dominio
   desde el que se piden. No hace falta tocar la plantilla de Firebase. Solo si el servidor falla, el login cae al correo
@@ -87,9 +87,10 @@ de hecho la confirmación.
 - [ ] **Variables de Vercel (Production)**. Ya existen `FIREBASE_ADMIN_*`, `FIREBASE_DATABASE_URL`,
   `REDSYS_SECRET_KEY`, `TPV_NOTIFY_QUERY`, `RESEND_API_KEY`, `CORREO_REMITENTE`,
   `CORREO_RESPONDER_A`, `CORREO_URL_BASE` y `CRON_SECRET`.
-  - `TPV_URL`, `TPV_FUC`, `TPV_TERMINAL` y `APP_BASE_URL` no están en Production. `api/crear-sesion.js`
-    usa entonces el TPV real y `https://app.lapurisimaconchi.com`: comprueba que el FUC y el terminal
-    por defecto son los del comercio.
+  - `TPV_URL`, `TPV_FUC` y `TPV_TERMINAL` no están en Production. `api/crear-sesion.js` usa entonces
+    el TPV real: comprueba que el FUC y el terminal por defecto son los del comercio.
+  - `APP_BASE_URL` sí está en Production desde el 2-12-2026: `https://www.lapurisimaconchi.com` (ver
+    «Dominio www» al final).
   - `CORREO_COPIA_ADMIN` es opcional.
   - El dominio de `CORREO_REMITENTE` tiene que estar verificado en Resend.
   - En `api/` hay 8 funciones (el límite de Vercel es 12).
@@ -231,3 +232,20 @@ con las nuevas, el código viejo no puede cobrar.
 - [ ] Desplegar `database.rules.json`: impide que el navegador cree reservas o grupos con `ventaAdmin`.
   La función funciona sin ello. No hay migración: las compras de administradores anteriores siguen
   contando en los ingresos estimados.
+
+## Dominio www (hecho el 2-12-2026)
+
+Producción pasó de `app.lapurisimaconchi.com` a `www.lapurisimaconchi.com` antes de esta fusión; al
+fusionar no queda nada por hacer. Lo que ya está hecho, para no deshacerlo:
+- Vercel (Settings → Domains): `www` sirve producción; `lapurisimaconchi.com` y `app.` redirigen a `www`
+  con 308, **también `/api`**. No quites `app.` de la lista: lo usan enlaces de correos ya enviados.
+- DNS en cdmon: `www` (CNAME), la raíz (A) y `app.` apuntan a Vercel; los TXT `_vercel` son la
+  verificación de Vercel. No toques los registros del correo (`mail`, `webmail`, `autodiscover`, MX, SPF).
+- Variables de Vercel (Production): `APP_BASE_URL` y `CORREO_URL_BASE` valen `https://www.lapurisimaconchi.com`.
+  **No borres `APP_BASE_URL`** ni la pongas a `app.`: el aviso de Redsys no sigue redirecciones y el pago
+  se cobraría sin confirmar la reserva. Con este cambio el valor por defecto del código también es `www`.
+- Firebase Auth → Dominios autorizados: tiene que estar `www.lapurisimaconchi.com` (compruébalo).
+- Comprobado con dos pagos reales desde `www`: aviso con firma válida en `www`, reservas confirmadas.
+
+Fuera de la web, si no está hecho: avisar al banco del TPV de la nueva dirección, dar de alta `www` en
+Google Search Console (enviar `/sitemap.xml`) y cambiar los enlaces en redes y Google Maps.

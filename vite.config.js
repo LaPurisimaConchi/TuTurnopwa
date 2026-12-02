@@ -6,7 +6,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
 
   // En local, /api se redirige a API_PROXY_TARGET (por defecto, producción)
-  const apiTarget = env.API_PROXY_TARGET || "https://app.lapurisimaconchi.com";
+  const apiTarget = env.API_PROXY_TARGET || "https://www.lapurisimaconchi.com";
   const bypass = env.VERCEL_PROTECTION_BYPASS;
 
   return {

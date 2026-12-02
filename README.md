@@ -2,7 +2,7 @@
 
 Documentación técnica de entrega del proyecto. Pensada para que un desarrollador pueda continuar el mantenimiento, el despliegue y las evoluciones futuras.
 
-**Producción:** [https://app.lapurisimaconchi.com](https://app.lapurisimaconchi.com)  
+**Producción:** [https://www.lapurisimaconchi.com](https://www.lapurisimaconchi.com)  
 **Firebase:** proyecto `la-purisima-conchi` (Realtime Database, región `europe-west1`)
 
 ---
@@ -98,7 +98,7 @@ En local, las llamadas a `/api/*` se redirigen a producción mediante `vite.conf
 ```js
 proxy: {
   "/api": {
-    target: "https://app.lapurisimaconchi.com",
+    target: "https://www.lapurisimaconchi.com",
     changeOrigin: true,
     secure: true
   }
@@ -454,9 +454,9 @@ Todas protegidas con `<RutaAdmin>` (lista de emails en `src/RutaAdmin.jsx`).
    - Cabeceras de seguridad en todas las rutas: `Content-Security-Policy` (solo `frame-ancestors`, `base-uri` y `object-src`: no limita scripts ni estilos), `X-Content-Type-Options`, `Referrer-Policy` y `Permissions-Policy`. HSTS lo pone Vercel.
    - CORS: no hay `Access-Control-Allow-Origin: *`. La web y `/api` van en el mismo dominio; `api/_cors.js` solo da permiso a los orígenes de su lista.
 
-**Dominio de producción:** `app.lapurisimaconchi.com`
+**Dominio de producción:** `www.lapurisimaconchi.com` (desde diciembre de 2026). `lapurisimaconchi.com` y el antiguo `app.lapurisimaconchi.com` redirigen a `www` con un 308 configurado en Vercel (Settings → Domains), también `/api`.
 
-Las URLs de retorno Redsys (`okUrl`, `koUrl`) apuntan a ese dominio en varios componentes.
+Las URLs de vuelta de Redsys (`UrlOK`, `UrlKO`) salen del dominio desde el que se paga; la del aviso de pago (`MerchantURL`), de `APP_BASE_URL` (`api/crear-sesion.js`). Redsys no sigue redirecciones en el aviso: `APP_BASE_URL` tiene que ser un dominio que sirva `/api` sin redirigir.
 
 ### Firebase
 
@@ -487,7 +487,7 @@ Al transferir el proyecto, el nuevo responsable necesitará acceso a:
 | **Firebase Console** (`la-purisima-conchi`) | Auth, Realtime Database, reglas, service account |
 | **Vercel** | Despliegue, dominio, variables de entorno, functions |
 | **Redsys / banco** | TPV, clave secreta, FUC, terminal, URLs de notificación |
-| **Dominio** `lapurisimaconchi.com` | DNS del subdominio `app.` |
+| **Dominio** `lapurisimaconchi.com` | DNS en cdmon: `www`, la raíz y `app.` apuntan a Vercel; el correo (`mail`, MX, SPF) va aparte |
 | **Emails admin** | Definidos en `utils/administradores.js` |
 | **WhatsApp del taller** | Número de Berto usado en reservas de grupo |
 
@@ -596,7 +596,7 @@ Priorizadas por impacto, sin orden estricto:
 | `Reserva*.jsx` (todos) | Lógica duplicada | Cambiar uno implica revisar los ~25 equivalentes |
 | Reglas Firebase (consola) | Seguridad de toda la app | Exportar backup antes de cambiar |
 | `pedidosPendientes/` schema | Webhook depende de la estructura | No renombrar campos sin actualizar webhook |
-| URLs hardcodeadas `app.lapurisimaconchi.com` | Redirects Redsys | Buscar en proyecto antes de cambiar dominio |
+| Dominio de producción (`www.lapurisimaconchi.com`) | Aviso de pago de Redsys | `APP_BASE_URL` debe servir `/api` sin redirigir; buscar el dominio en el proyecto antes de cambiarlo |
 
 ### Checklist antes de desplegar cambios sensibles
 
