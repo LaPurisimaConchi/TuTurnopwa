@@ -17,6 +17,14 @@ import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import { importeIngresado } from "./utils/ventaAdmin";
 import { euros } from "./utils/formatoPrecio";
 import { preguntar } from "./utils/avisos";
+import EtiquetasSuplementos from "./components/EtiquetasSuplementos";
+
+// El nombre del grupo lleva «Taller — Método — suplementos»: los suplementos van aparte, en etiquetas
+const tituloSinSuplementos = (grupo) => {
+  const titulo = String(grupo.clase || "");
+  const sufijo = grupo.nombreSuplementos ? ` — ${grupo.nombreSuplementos}` : "";
+  return sufijo && titulo.endsWith(sufijo) ? titulo.slice(0, -sufijo.length) : titulo;
+};
 
 const grupoCancelado = (r) => r.cancelada === true || r.estado === "Cancelada";
 const grupoPagado = (r) => String(r.estadoPago || "").toLowerCase() === "pagado";
@@ -904,8 +912,9 @@ const guardarPlazoPago = async (r) => {
                     <div style={styles.cardTop}>
                       <div>
                         <h2 style={styles.cardTitulo}>
-                          {r.clase || "Reserva de grupo"}
+                          {tituloSinSuplementos(r) || "Reserva de grupo"}
                         </h2>
+                        <EtiquetasSuplementos texto={r.nombreSuplementos} style={{ marginBottom: 6 }} />
                         <div style={styles.fechaGrupo}>
                           <p style={styles.cardSubtitulo}>
                             {fechaDMA(r.fecha) || "—"} · {r.turno || "—"}
