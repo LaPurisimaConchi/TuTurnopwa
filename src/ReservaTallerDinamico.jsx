@@ -342,7 +342,9 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
 
   // Con variantes, el método elegido puede sumar un extra (torno, modelado a mano)
   const extraMetodo = conVariante ? metodoElegido?.extra || 0 : 0;
-  const extraSuplementos = desdeTarjeta ? 0 : supResueltos.extra;
+  // Con tarjeta no se cobra nada, pero la reserva guarda su precio con los suplementos
+  // que pagó la tarjeta (el panel enseña ese total)
+  const extraSuplementos = supResueltos.extra;
   const precioBase = conVariante
     ? (variante?.precio || 0) + extraMetodo
     : conMetodo
@@ -1036,7 +1038,8 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
             {textoSuplementos && (
               <p>
                 <strong>Suplementos:</strong> {textoSuplementos}
-                {extraSuplementos > 0 ? ` (+${euros(extraSuplementos)})` : ""}
+                {/* Con tarjeta ya están pagados: sin precio, para no dar a entender que se cobran */}
+                {!desdeTarjeta && extraSuplementos > 0 ? ` (+${euros(extraSuplementos)})` : ""}
               </p>
             )}
             <p>
