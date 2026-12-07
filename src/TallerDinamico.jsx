@@ -24,6 +24,7 @@ import { etiquetaSesiones } from "./catalogoBase";
 import { diasCaducidadBono } from "./utils/estadoBono";
 import { fechaDMA, hoyMadrid } from "./utils/formatoFecha";
 import { esSeccionDuracion, resumenDuracion } from "./utils/duracionTurno";
+import { NoIndexar } from "./utils/seo";
 
 const NOTA_TARIFAS =
   "Las tarifas están sujetas a cambios. Si no asistes a tu formación en la fecha original y deseas reprogramarla cuando las tarifas hayan cambiado, deberás abonar la diferencia o elegir una formación acorde a la cantidad ya pagada.";
@@ -79,6 +80,7 @@ export default function TallerDinamico() {
   if (!clase || estadoPublico(clase) !== "activa") {
     return (
       <PantallaConVolver>
+        <NoIndexar />
         <div className="bg-white text-[#333] font-sans max-w-3xl w-full mx-auto shadow-md rounded-2xl overflow-hidden p-8">
           <h1 className="text-2xl md:text-3xl font-bold text-tinta mb-4">
             {clase ? "Este taller no está disponible ahora mismo" : "Este taller no existe"}
