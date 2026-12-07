@@ -8,7 +8,7 @@ import { fechaDMA, hoyMadrid } from "./utils/formatoFecha";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import EtiquetasSuplementos from "./components/EtiquetasSuplementos";
-import ListaReservasAdmin, { LeyendaEstados } from "./components/ListaReservasAdmin";
+import ListaReservasAdmin from "./components/ListaReservasAdmin";
 const AdminReservasNuevo = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -644,7 +644,6 @@ const limpiarFiltros = () => {
           </span>
           {!mostrandoTarjetas && (
             <div style={styles.leyenda}>
-              <LeyendaEstados />
               {!filtroFecha && pasadasTodas.length > 0 && (
                 <button type="button" onClick={() => setVerPasadas((v) => !v)} style={styles.botonPasadas}>
                   {verPasadas ? "Ocultar pasadas" : `Ver pasadas (${pasadasTodas.length})`}

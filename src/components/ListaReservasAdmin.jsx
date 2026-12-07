@@ -240,15 +240,6 @@ function BloqueDias({ grupos, estadoDe, esMovil, onAbrir }) {
   ));
 }
 
-// Leyenda de colores de los estados, para encima de la lista
-export function LeyendaEstados() {
-  return ["Confirmada", "Reprogramada", "Cancelada"].map((estado) => (
-    <Chip key={estado} tono={TONOS_ESTADO[estado]}>
-      {estado}
-    </Chip>
-  ));
-}
-
 // `proximas` en orden ascendente; `pasadas` (solo si se enseñan) de la más reciente a la más antigua
 export default function ListaReservasAdmin({ proximas, pasadas = [], estadoDe, esMovil, onAbrir }) {
   return (
