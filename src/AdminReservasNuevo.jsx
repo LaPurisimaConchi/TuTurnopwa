@@ -4,10 +4,11 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { dbRealtime } from "./firebase";
 import BotonVolver from "./BotonVolver";
 
-import { fechaDMA } from "./utils/formatoFecha";
+import { fechaDMA, hoyMadrid } from "./utils/formatoFecha";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import EtiquetasSuplementos from "./components/EtiquetasSuplementos";
+import ListaReservasAdmin, { LeyendaEstados } from "./components/ListaReservasAdmin";
 const AdminReservasNuevo = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -24,6 +25,7 @@ const AdminReservasNuevo = () => {
   const [filtroClase, setFiltroClase] = useState(claseInicial);
   const [filtroEstado, setFiltroEstado] = useState("");
   const [filtroTelefono, setFiltroTelefono] = useState("");
+  const [verPasadas, setVerPasadas] = useState(false);
   
 
   useEffect(() => {
@@ -184,6 +186,8 @@ const AdminReservasNuevo = () => {
                           reserva.tipoClase ||
                           metodoFallback,
                         nombreSuplementos: reserva.nombreSuplementos || "",
+                        nombreTipoPieza: reserva.nombreTipoPieza || "",
+                        fechaOriginal: reserva.fechaOriginal || "",
                         plazas: Number(reserva.plazas || 1),
                         estado: reserva.estado || "—",
                         estadoPago: reserva.estadoPago || "—",
@@ -264,6 +268,8 @@ email:
       fecha: grupo.fecha || "—",
       turno: grupo.turno || "—",
       metodo: "grupo",
+      nombreGrupo: grupo.nombreGrupo || "",
+      nombreSuplementos: grupo.nombreSuplementos || "",
       plazas: Number(grupo.plazas || 1),
       estado: grupo.estado || "—",
       estadoPago: grupo.estadoPago || "—",
@@ -441,6 +447,29 @@ const limpiarFiltros = () => {
 
   const mostrandoTarjetas = filtroClase === "tarjeta_regalo";
 
+  // Reservas: de hoy en adelante y, si se piden, las pasadas debajo (de la más reciente a
+  // la más antigua). Con una fecha en el filtro se enseña ese día tal cual.
+  const hoy = hoyMadrid();
+  const { proximas, pasadasTodas } = useMemo(() => {
+    if (filtroFecha) return { proximas: reservasFiltradas, pasadasTodas: [] };
+    const futuras = reservasFiltradas.filter((r) => !(r.fecha < hoy));
+    const anteriores = reservasFiltradas
+      .filter((r) => r.fecha < hoy)
+      .sort((a, b) => (a.fecha === b.fecha ? 0 : a.fecha < b.fecha ? 1 : -1));
+    return { proximas: futuras, pasadasTodas: anteriores };
+  }, [reservasFiltradas, filtroFecha, hoy]);
+  const pasadas = verPasadas ? pasadasTodas : [];
+  const totalVisibles = mostrandoTarjetas ? reservasFiltradas.length : proximas.length + pasadas.length;
+
+  const abrirRegistro = (r) =>
+    navigate(
+      r.tipoRegistro === "tarjeta_regalo"
+        ? `/admin-detalle-tarjeta-regalo?id=${r.orderId}`
+        : r.tipoRegistro === "reserva_grupo"
+        ? `/admin-reservas-grupos?fecha=${r.fecha}`
+        : `/admin-detalle-reserva?id=${r.orderId}`
+    );
+
   const getRowStyle = (r) => {
     if (mostrandoTarjetas) return styles.trClickable;
 
@@ -611,14 +640,41 @@ const limpiarFiltros = () => {
 
         <div style={styles.resumen}>
           <span style={styles.resumenTexto}>
-            Total mostradas: <strong>{reservasFiltradas.length}</strong>
+            Total mostradas: <strong>{totalVisibles}</strong>
           </span>
+          {!mostrandoTarjetas && (
+            <div style={styles.leyenda}>
+              <LeyendaEstados />
+              {!filtroFecha && pasadasTodas.length > 0 && (
+                <button type="button" onClick={() => setVerPasadas((v) => !v)} style={styles.botonPasadas}>
+                  {verPasadas ? "Ocultar pasadas" : `Ver pasadas (${pasadasTodas.length})`}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {cargando ? (
           <p style={styles.mensaje}>Cargando reservas...</p>
         ) : reservasFiltradas.length === 0 ? (
           <p style={styles.mensaje}>No hay reservas para mostrar.</p>
+        ) : !mostrandoTarjetas ? (
+          proximas.length + pasadas.length === 0 ? (
+            <p style={styles.mensaje}>
+              No hay reservas de hoy en adelante.{" "}
+              <button type="button" onClick={() => setVerPasadas(true)} style={styles.botonPasadas}>
+                Ver pasadas ({pasadasTodas.length})
+              </button>
+            </p>
+          ) : (
+            <ListaReservasAdmin
+              proximas={proximas}
+              pasadas={pasadas}
+              estadoDe={getEstadoVisible}
+              esMovil={esMovil}
+              onAbrir={abrirRegistro}
+            />
+          )
         ) : esMovil ? (
           <div style={styles.cardsWrapper}>
             {reservasFiltradas.map((r) => (
@@ -908,6 +964,23 @@ btnWhatsAppMini: {
 },
   resumen: {
     marginBottom: 14,
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  leyenda: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 },
+  botonPasadas: {
+    marginLeft: 6,
+    padding: "5px 12px",
+    borderRadius: 999,
+    border: "1px solid #e7dccb",
+    backgroundColor: "#f6efe6",
+    color: "#7a6858",
+    fontSize: "0.8rem",
+    fontWeight: 700,
+    cursor: "pointer",
   },
   resumenTexto: {
     color: "#3f3128",
