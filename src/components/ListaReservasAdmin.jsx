@@ -10,7 +10,6 @@ import EtiquetaInvitado from "./EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./EtiquetaVentaAdmin";
 import EtiquetasSuplementos from "./EtiquetasSuplementos";
 import IconoWhatsApp from "./IconoWhatsApp";
-import Icono from "./Icono";
 
 const TONOS_ESTADO = {
   Confirmada: { color: "#2f6b2f", backgroundColor: "#e0f0dc" },
@@ -81,18 +80,9 @@ function Chip({ children, tono, style }) {
   return <span style={{ ...estilos.chip, ...(tono || estilos.chipNeutro), ...style }}>{children}</span>;
 }
 
-function FilaReserva({ r, estado, esMovil, onAbrir, abierto, sinEtiquetaGrupo }) {
+function FilaReserva({ r, estado, esMovil, onAbrir, sinEtiquetaGrupo }) {
   const [inicio, fin] = String(r.turno || "").split("-");
   const { titulo, detalle, grupo } = datosTaller(r, sinEtiquetaGrupo);
-  const desplegable = abierto !== undefined;
-  const flecha = desplegable && (
-    <span
-      aria-hidden="true"
-      style={{ ...estilos.flecha, transform: abierto ? "rotate(-90deg)" : "rotate(90deg)" }}
-    >
-      <Icono nombre="siguiente" tamano={16} />
-    </span>
-  );
   const cancelada = estado === "Cancelada";
   const cobro = r.ventaAdmin && r.ventaAdmin.cuentaIngresos !== true ? cobroPorId(r.ventaAdmin.cobro) : null;
   const telefono = String(r.telefono || "").replace(/\D/g, "");
@@ -177,7 +167,6 @@ function FilaReserva({ r, estado, esMovil, onAbrir, abierto, sinEtiquetaGrupo })
     tabIndex: 0,
     onClick: abrir,
     onKeyDown: alTeclado,
-    ...(desplegable ? { "aria-expanded": abierto } : {}),
   };
 
   if (esMovil) {
@@ -185,10 +174,7 @@ function FilaReserva({ r, estado, esMovil, onAbrir, abierto, sinEtiquetaGrupo })
       <div {...comun} style={{ ...estilos.filaMovil, ...(cancelada ? estilos.filaCancelada : null) }}>
         <div style={estilos.filaMovilArriba}>
           {hora}
-          <span style={estilos.estadoYFlecha}>
-            <Chip tono={TONOS_ESTADO[estado]}>{estado}</Chip>
-            {flecha}
-          </span>
+          <Chip tono={TONOS_ESTADO[estado]}>{estado}</Chip>
         </div>
         {taller}
         <div style={estilos.filaMovilAbajo}>
@@ -205,10 +191,7 @@ function FilaReserva({ r, estado, esMovil, onAbrir, abierto, sinEtiquetaGrupo })
       {taller}
       {cliente}
       <div style={estilos.derecha}>
-        <span style={estilos.estadoYFlecha}>
-          <Chip tono={TONOS_ESTADO[estado]}>{estado}</Chip>
-          {flecha}
-        </span>
+        <Chip tono={TONOS_ESTADO[estado]}>{estado}</Chip>
         {importe}
       </div>
     </div>
@@ -240,32 +223,26 @@ function CabeceraDia({ fecha, reservas, estadoDe }) {
   );
 }
 
-function BloqueDias({ grupos, estadoDe, esMovil, onAbrir, abiertos, renderDetalle, sinEtiquetaGrupo }) {
+function BloqueDias({ grupos, estadoDe, esMovil, onAbrir, sinEtiquetaGrupo }) {
   return grupos.map((g) => (
     <React.Fragment key={g.fecha}>
       <CabeceraDia fecha={g.fecha} reservas={g.reservas} estadoDe={estadoDe} />
       {g.reservas.map((r) => (
-        <React.Fragment key={`${r.claseId}-${r.fecha}-${r.orderId}-${r.id}`}>
-          <FilaReserva
-            r={r}
-            estado={estadoDe(r)}
-            esMovil={esMovil}
-            onAbrir={onAbrir}
-            abierto={renderDetalle ? !!abiertos?.[r.id] : undefined}
-            sinEtiquetaGrupo={sinEtiquetaGrupo}
-          />
-          {renderDetalle && abiertos?.[r.id] && (
-            <div style={esMovil ? estilos.detalleMovil : estilos.detalle}>{renderDetalle(r)}</div>
-          )}
-        </React.Fragment>
+        <FilaReserva
+          key={`${r.claseId}-${r.fecha}-${r.orderId}-${r.id}`}
+          r={r}
+          estado={estadoDe(r)}
+          esMovil={esMovil}
+          onAbrir={onAbrir}
+          sinEtiquetaGrupo={sinEtiquetaGrupo}
+        />
       ))}
     </React.Fragment>
   ));
 }
 
 // `proximas` en orden ascendente; `pasadas` (solo si se enseñan) de la más reciente a la más antigua.
-// Con `renderDetalle`, pulsar una fila la despliega (`abiertos[id]`) en vez de navegar: lo usa
-// /admin-reservas-grupos para tener a mano la gestión de cada grupo.
+// La usan /admin-reservas-nuevo y /admin-reservas-grupos (`sinEtiquetaGrupo`).
 export default function ListaReservasAdmin({ proximas, pasadas = [], ...resto }) {
   return (
     <div style={estilos.lista}>
@@ -344,18 +321,6 @@ const estilos = {
     verticalAlign: "middle",
     marginLeft: 6,
     color: "#1f9d55",
-  },
-  estadoYFlecha: { display: "inline-flex", alignItems: "center", gap: 6 },
-  flecha: { display: "inline-flex", color: "#9a8a6a", transition: "transform 0.15s" },
-  detalle: {
-    padding: "4px 16px 16px 96px",
-    backgroundColor: "#fdfaf5",
-    borderTop: "1px dashed #eadfd2",
-  },
-  detalleMovil: {
-    padding: "4px 12px 14px",
-    backgroundColor: "#fdfaf5",
-    borderTop: "1px dashed #eadfd2",
   },
   derecha: { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, textAlign: "right" },
   importe: { display: "flex", flexDirection: "column", alignItems: "flex-end" },

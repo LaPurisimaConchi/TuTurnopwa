@@ -347,6 +347,7 @@ if (!esGrupoConfirmado && !esGrupoIndividualEnProceso) return;
 
             datos.push({
   id: grupo.orderId || grupoSnap.key || `grupo-${Math.random()}`,
+  grupoId: grupoSnap.key,
   claseId: grupo.claseId || "reserva-grupo",
   clase: grupo.clase || "Reserva de grupo",
   nombreGrupo: grupo.nombreGrupo || "",
@@ -641,9 +642,13 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
     return estilo;
   };
 
-  // Enlaces de cada reserva: su ficha (o la lista de grupos del día) y WhatsApp
+  // Enlaces de cada reserva: su ficha (la del grupo, si es un grupo) y WhatsApp
   const rutaDetalleReserva = (r) => {
-    if (r.esGrupo) return `/admin-reservas-grupos?fecha=${r.fecha}`;
+    if (r.esGrupo) {
+      return r.grupoId
+        ? `/admin-detalle-grupo?id=${encodeURIComponent(r.grupoId)}`
+        : `/admin-reservas-grupos?fecha=${r.fecha}`;
+    }
     return r.orderId ? `/admin-detalle-reserva?id=${r.orderId}` : `/admin-reservas-nuevo?fecha=${r.fecha}`;
   };
 

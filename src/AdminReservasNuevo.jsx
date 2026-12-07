@@ -466,7 +466,7 @@ const limpiarFiltros = () => {
       r.tipoRegistro === "tarjeta_regalo"
         ? `/admin-detalle-tarjeta-regalo?id=${r.orderId}`
         : r.tipoRegistro === "reserva_grupo"
-        ? `/admin-reservas-grupos?fecha=${r.fecha}`
+        ? `/admin-detalle-grupo?id=${encodeURIComponent(r.id)}`
         : `/admin-detalle-reserva?id=${r.orderId}`
     );
 
@@ -684,7 +684,7 @@ const limpiarFiltros = () => {
   r.tipoRegistro === "tarjeta_regalo"
     ? `/admin-detalle-tarjeta-regalo?id=${r.orderId}`
     : r.tipoRegistro === "reserva_grupo"
-    ? `/admin-reservas-grupos?fecha=${r.fecha}`
+    ? `/admin-detalle-grupo?id=${encodeURIComponent(r.id)}`
     : `/admin-detalle-reserva?id=${r.orderId}`
 )
                 }
@@ -781,7 +781,7 @@ const limpiarFiltros = () => {
   r.tipoRegistro === "tarjeta_regalo"
     ? `/admin-detalle-tarjeta-regalo?id=${r.orderId}`
     : r.tipoRegistro === "reserva_grupo"
-    ? `/admin-reservas-grupos?fecha=${r.fecha}`
+    ? `/admin-detalle-grupo?id=${encodeURIComponent(r.id)}`
     : `/admin-detalle-reserva?id=${r.orderId}`
 )
                     }
