@@ -9,6 +9,7 @@ import {
   normalizarTaller,
   opcionesRegaloDinamicas,
   precioDesde,
+  resolverSuplementos,
   variantesDelTaller,
 } from "../catalogoBase.js";
 import { OPCIONES_TARJETA_REGALO } from "../opcionesTarjetaRegalo.js";
@@ -20,13 +21,17 @@ const texto = (valor) => String(valor ?? "").trim();
 
 // Precio por persona de una reserva de taller (lo que calcula /reservar/:id y las
 // pantallas de siempre): con variantes (tipo, tamaño…), el de la variante más el
-// extra del método; con métodos, el del método; si no, el precio del taller.
+// extra del método; con métodos, el del método; si no, el precio del taller. En los
+// tres casos se suma el extra de los suplementos elegidos (reserva.suplementos).
 // 0 si la reserva no corresponde a ninguna opción de la ficha.
 export function precioPorPersona(clase = {}, reserva = {}) {
   const variantes = variantesDelTaller(clase);
   const metodos = metodosDelTaller(clase);
   // Algunas pantallas antiguas guardan el método en tipoClase
   const metodo = texto(reserva.metodo || reserva.tipoClase).toLowerCase();
+  const suplementos = resolverSuplementos(clase, reserva.suplementos);
+  if (!suplementos.valido) return 0;
+  const conSuplementos = (precio) => (precio > 0 ? precio + suplementos.extra : 0);
 
   if (variantes.length) {
     const campo = clase.variante?.campo || "tipoPieza";
@@ -34,14 +39,14 @@ export function precioPorPersona(clase = {}, reserva = {}) {
     if (!variante) return 0;
     const metodoElegido = metodos.find((m) => m.id === metodo);
     if (metodos.length && !metodoElegido) return 0;
-    return variante.precio + (metodoElegido?.extra || 0);
+    return conSuplementos(variante.precio + (metodoElegido?.extra || 0));
   }
 
   if (metodos.length) {
-    return metodos.find((m) => m.id === metodo)?.precio || 0;
+    return conSuplementos(metodos.find((m) => m.id === metodo)?.precio || 0);
   }
 
-  return Number(clase.precio) || 0;
+  return conSuplementos(Number(clase.precio) || 0);
 }
 
 // Precio de un bono: el del taller más el extra por cambiar clases a torno, si lo permite
@@ -56,21 +61,25 @@ export function precioBono(clase = {}, { cambioTorno = false } = {}) {
 
 // Precio por persona de una reserva de grupo (ReservaGrupos): por variante o por
 // método si el taller los tiene; si no, su precio o el más bajo de la ficha.
-// `opcionId` es la variante o el método elegido.
-export function precioGrupoPorPersona(clase = {}, opcionId = "", metodoId = "") {
+// `opcionId` es la variante o el método elegido; `suplementos`, los suplementos elegidos.
+export function precioGrupoPorPersona(clase = {}, opcionId = "", metodoId = "", suplementos = {}) {
   const opcion = texto(opcionId);
+  const elegidos = resolverSuplementos(clase, suplementos);
+  if (!elegidos.valido) return 0;
+  const conSuplementos = (precio) => (precio > 0 ? precio + elegidos.extra : 0);
+
   const variantes = variantesDelTaller(clase);
   if (variantes.length) {
     const precio = variantes.find((v) => v.id === opcion)?.precio || 0;
     // Con tipo o tamaño, el método elegido puede sumar un extra
     const extra = metodosDelTaller(clase).find((m) => m.id === texto(metodoId))?.extra || 0;
-    return precio > 0 ? precio + extra : 0;
+    return precio > 0 ? conSuplementos(precio + extra) : 0;
   }
 
   const metodos = metodosDelTaller(clase).filter((m) => m.precio > 0);
-  if (metodos.length) return metodos.find((m) => m.id === opcion)?.precio || 0;
+  if (metodos.length) return conSuplementos(metodos.find((m) => m.id === opcion)?.precio || 0);
 
-  return Number(clase.precio) || precioDesde(clase) || 0;
+  return conSuplementos(Number(clase.precio) || precioDesde(clase) || 0);
 }
 
 // Opción de tarjeta regalo con su precio, tal como la ofrece /comprar-tarjeta-regalo:

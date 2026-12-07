@@ -23,6 +23,7 @@ import {
   mensajeErrorCategoria,
 } from "./categoriasTalleres";
 import {
+  ELECCIONES_SUPLEMENTO,
   METODOS_TALLER,
   TALLERES_FIJOS,
   cargarGaleria,
@@ -381,6 +382,45 @@ export default function AdminTallerForm() {
   const quitarVariante = (indice) =>
     setForm((prev) => ({ ...prev, variantes: prev.variantes.filter((_, i) => i !== indice) }));
 
+  // --- Suplementos: más «Qué se elige» con un extra por opción ---
+  const cambiarSuplementos = (cambio) =>
+    setForm((prev) => ({ ...prev, suplementos: cambio(prev.suplementos || []) }));
+
+  const añadirSuplemento = () =>
+    cambiarSuplementos((lista) => [
+      ...lista,
+      { id: "", etiqueta: "", eleccion: "obligatoria", opciones: [{ id: "", nombre: "", extra: "" }] },
+    ]);
+
+  const quitarSuplemento = (indice) => cambiarSuplementos((lista) => lista.filter((_, i) => i !== indice));
+
+  const cambiarEtiquetaSuplemento = (indice, valor) =>
+    cambiarSuplementos((lista) => lista.map((s, i) => (i === indice ? { ...s, etiqueta: valor } : s)));
+
+  const cambiarEleccionSuplemento = (indice, valor) =>
+    cambiarSuplementos((lista) => lista.map((s, i) => (i === indice ? { ...s, eleccion: valor } : s)));
+
+  const cambiarOpcionSuplemento = (indice, indiceOpcion, campo, valor) =>
+    cambiarSuplementos((lista) =>
+      lista.map((s, i) =>
+        i === indice
+          ? { ...s, opciones: s.opciones.map((o, j) => (j === indiceOpcion ? { ...o, [campo]: valor } : o)) }
+          : s
+      )
+    );
+
+  const añadirOpcionSuplemento = (indice) =>
+    cambiarSuplementos((lista) =>
+      lista.map((s, i) =>
+        i === indice ? { ...s, opciones: [...s.opciones, { id: "", nombre: "", extra: "" }] } : s
+      )
+    );
+
+  const quitarOpcionSuplemento = (indice, indiceOpcion) =>
+    cambiarSuplementos((lista) =>
+      lista.map((s, i) => (i === indice ? { ...s, opciones: s.opciones.filter((_, j) => j !== indiceOpcion) } : s))
+    );
+
   // Al cambiar las sesiones del curso, cada edición se ajusta a ese número
   const cambiarDiasCurso = (valor) =>
     setForm((prev) => {
@@ -488,11 +528,22 @@ export default function AdminTallerForm() {
         (v) => !v.nombre.trim() || !numeroPositivo(v.precio)
       );
       if (incompleta) return fallo("precios", "Cada opción necesita nombre y precio.");
-      if (!METODOS_TALLER.slice(0, 2).some((m) => form.metodos[m.id])) {
-        return fallo("precios", "Elige si se hace con torno, a mano o ambos.");
-      }
+      // Torno y a mano son opcionales: sin ninguno, el cliente solo elige el tipo o tamaño
     } else if (!numeroPositivo(form.precioUnico)) {
       return fallo("precios", "Indica el precio del taller.");
+    }
+
+    // Suplementos (cualquier forma de precio; no en bonos ni monográficos)
+    if (!esBono && !form.monografico) {
+      for (const s of form.suplementos || []) {
+        const opciones = s.opciones.filter((o) => o.nombre.trim() || String(o.extra).trim());
+        if (opciones.some((o) => !o.nombre.trim())) {
+          return fallo("precios", "Cada opción de un suplemento necesita nombre.");
+        }
+        if (opciones.length > 1 && !s.etiqueta.trim()) {
+          return fallo("precios", "Pon nombre a los suplementos con varias opciones («Tamaño», «Esmalte»…).");
+        }
+      }
     }
 
     if (
@@ -1227,7 +1278,7 @@ export default function AdminTallerForm() {
                 <div className="flex flex-col gap-2">
                   {[
                     ["metodos", "Torno, modelado a mano o decoración, cada uno con su precio"],
-                    ["variante", "Un precio por tipo o tamaño (con torno o a mano)"],
+                    ["variante", "Un precio por tipo o tamaño (con torno, a mano o sin método)"],
                     ["unico", "Precio único (sin elegir método)"],
                   ].map(([valor, texto]) => (
                     <label key={valor} className="flex items-center gap-3 text-sm">
@@ -1346,6 +1397,8 @@ export default function AdminTallerForm() {
                   </div>
                   <p className="text-xs text-tinta-suave">
                     El extra se suma al precio de la opción elegida cuando el cliente escoge ese método.
+                    Si no marcas ninguno, el cliente solo elige el tipo o tamaño y la reserva no usa
+                    plazas de torno.
                   </p>
                 </div>
               )}
@@ -1366,6 +1419,110 @@ export default function AdminTallerForm() {
                   />
                 </div>
               )}
+
+              {!esBono && !form.monografico && (
+                <>
+                  {/* Suplementos: más «Qué se elige», cada opción suma un extra */}
+                  <div className="space-y-3 border-t border-linea pt-4">
+                    {(form.suplementos || []).map((s, indice) => (
+                      <div key={indice} className="rounded-xl border border-linea p-3 space-y-2">
+                        {/* Quitar el suplemento: arriba a la derecha de su cuadro */}
+                        <div className="flex items-center justify-between gap-2">
+                          <label htmlFor={`suplemento-${indice}`} className={`${label} !mb-0`}>
+                            Suplemento: qué se elige
+                          </label>
+                          <button
+                            type="button"
+                            className={`${botonMini} text-red-600`}
+                            onClick={() => quitarSuplemento(indice)}
+                            aria-label="Quitar suplemento"
+                            title="Quitar suplemento"
+                          ><Icono nombre="papelera" /></button>
+                        </div>
+                        <input
+                          id={`suplemento-${indice}`}
+                          className={input}
+                          value={s.etiqueta}
+                          onChange={(e) => cambiarEtiquetaSuplemento(indice, e.target.value)}
+                          placeholder={s.opciones.length > 1 ? "Tamaño, Esmalte…" : "Opcional: se ve encima de la casilla"}
+                        />
+
+                        {s.opciones.map((o, j) => (
+                          <div key={j} className="grid grid-cols-[1fr_110px_auto] gap-2 items-center">
+                            <input
+                              className={input}
+                              value={o.nombre}
+                              onChange={(e) => cambiarOpcionSuplemento(indice, j, "nombre", e.target.value)}
+                              placeholder="Nombre de la opción"
+                              aria-label={`Nombre de la opción ${j + 1} del suplemento ${indice + 1}`}
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.5"
+                              className={input}
+                              value={o.extra}
+                              onChange={(e) => cambiarOpcionSuplemento(indice, j, "extra", e.target.value)}
+                              placeholder="+0 €"
+                              aria-label={`Extra de la opción ${j + 1} del suplemento ${indice + 1}`}
+                            />
+                            <button
+                              type="button"
+                              className={`${botonMini} text-red-600`}
+                              onClick={() => quitarOpcionSuplemento(indice, j)}
+                              aria-label="Quitar opción del suplemento"
+                            ><Icono nombre="cerrar" /></button>
+                          </div>
+                        ))}
+
+                        <button type="button" className={botonMini} onClick={() => añadirOpcionSuplemento(indice)}>
+                          <Icono nombre="mas" className="mr-1" />Añadir opción
+                        </button>
+
+                        {s.opciones.length > 1 ? (
+                          <fieldset className="pt-1">
+                            <legend className="text-sm font-semibold text-tinta mb-1">Cómo se elige</legend>
+                            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-x-5 gap-y-1">
+                              {ELECCIONES_SUPLEMENTO.map((e) => (
+                                <label key={e.id} className="flex items-center gap-2 text-sm">
+                                  <input
+                                    type="radio"
+                                    name={`eleccion-suplemento-${indice}`}
+                                    checked={(s.eleccion || "obligatoria") === e.id}
+                                    onChange={() => cambiarEleccionSuplemento(indice, e.id)}
+                                  />
+                                  {e.nombre}
+                                </label>
+                              ))}
+                            </div>
+                            <p className="text-xs text-tinta-suave mt-1">
+                              {s.eleccion === "varias"
+                                ? "El cliente marca las que quiera (también ninguna) y se suman sus extras."
+                                : s.eleccion === "opcional"
+                                ? "El cliente elige una o deja «Ninguno», que viene marcado de entrada."
+                                : "El cliente tiene que elegir una; viene marcada la primera."}
+                            </p>
+                          </fieldset>
+                        ) : (
+                          <p className="text-xs text-tinta-suave">
+                            Con una sola opción, el cliente la ve como una casilla que puede marcar o no (con el
+                            título encima, si lo tiene).
+                          </p>
+                        )}
+                      </div>
+                    ))}
+
+                    <button type="button" className={botonMini} onClick={añadirSuplemento}>
+                      <Icono nombre="mas" className="mr-1" />Añadir suplemento
+                    </button>
+                    <p className="text-xs text-tinta-suave">
+                      Los suplementos suman un extra al precio por persona (con 0 € no se enseña
+                      precio). No entran en la tarjeta regalo: quien reserva con una no los ve.
+                    </p>
+                  </div>
+                </>
+              )}
+
 
               {!esBono && (
                 <p className="text-xs text-tinta-suave">

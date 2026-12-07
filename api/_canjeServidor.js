@@ -147,6 +147,9 @@ export async function consultarTarjeta(db, uid, codigo) {
       tipoPieza: texto(tarjeta.tipoPieza),
       tipoTaller: texto(tarjeta.tipoTaller),
       metodo: texto(tarjeta.metodo),
+      // Suplementos que paga la tarjeta (la reserva los lleva ya puestos)
+      suplementos: tarjeta.suplementos && typeof tarjeta.suplementos === "object" ? tarjeta.suplementos : {},
+      nombreSuplementos: texto(tarjeta.nombreSuplementos),
       precioTotal: Number(tarjeta.precioTotal) || 0,
       plazas: Number(tarjeta.plazas) || 1,
       numeroClases: Number(tarjeta.numeroClases) || 0,
@@ -293,9 +296,17 @@ export async function canjearTarjeta(db, uid, { codigo, orderId, bono } = {}) {
         ? { ...tarjeta.ventaAdmin, importe: 0 }
         : null;
 
+    // Los suplementos son los que pagó la tarjeta, no los que diga el navegador
+    const suplementosTarjeta = {
+      suplementos: tarjeta.suplementos && typeof tarjeta.suplementos === "object" ? tarjeta.suplementos : null,
+      nombreSuplementos: texto(tarjeta.nombreSuplementos) || null,
+    };
+
     pendientes.forEach(({ ruta }) => {
       if (sinIngresos) escritura[`${ruta}/ventaAdmin`] = sinIngresos;
       Object.assign(escritura, {
+        [`${ruta}/suplementos`]: suplementosTarjeta.suplementos,
+        [`${ruta}/nombreSuplementos`]: suplementosTarjeta.nombreSuplementos,
         [`${ruta}/estado`]: "Confirmada",
         [`${ruta}/estadoPago`]: "pagado",
         [`${ruta}/procesado`]: true,
@@ -307,7 +318,7 @@ export async function canjearTarjeta(db, uid, { codigo, orderId, bono } = {}) {
     });
 
     const primera = pendientes[0] || null;
-    const primeraReserva = primera?.reserva || {};
+    const primeraReserva = primera ? { ...primera.reserva, ...suplementosTarjeta } : {};
 
     // Bono: el de la pantalla nueva lleva su primera sesión (desdeBono); los de siempre
     // se canjean sin reserva y la primera clase se reserva después desde el perfil

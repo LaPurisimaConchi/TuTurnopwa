@@ -92,7 +92,8 @@ const AdminDetalleTarjetaRegaloNuevo = () => {
                   nombreDestinatario: t.nombreDestinatario || "",
                   emailDestinatario: t.emailDestinatario || "",
                   mensajePersonalizado: t.mensajePersonalizado || "",
-                  subtipo: t.subtipo || "",
+                  // Con los suplementos que paga la tarjeta, solo para enseñar
+                  subtipo: [t.subtipo, t.nombreSuplementos].filter(Boolean).join(" · "),
                   tipo: t.tipo || "",
                   numeroClases: Number(t.numeroClases || 0),
                   procesado: t.procesado ?? false,
@@ -131,7 +132,8 @@ const AdminDetalleTarjetaRegaloNuevo = () => {
               nombreDestinatario: t.nombreDestinatario || "",
               emailDestinatario: t.emailDestinatario || "",
               mensajePersonalizado: t.mensajePersonalizado || "",
-              subtipo: t.subtipo || "",
+              // Con los suplementos que paga la tarjeta, solo para enseñar
+              subtipo: [t.subtipo, t.nombreSuplementos].filter(Boolean).join(" · "),
               tipo: t.tipo || "",
               numeroClases: Number(t.numeroClases || 0),
               procesado: t.procesado ?? false,

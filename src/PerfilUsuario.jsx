@@ -340,6 +340,7 @@ function detalleDeReserva(reserva) {
   const partes = [
     reserva?.nombreTipoPieza || reserva?.tipoPieza,
     reserva?.nombreTipoClase || reserva?.metodo,
+    reserva?.nombreSuplementos,
   ]
     .map((p) => String(p || "").trim())
     .filter((p) => p && !nombre.includes(p.toLowerCase()))

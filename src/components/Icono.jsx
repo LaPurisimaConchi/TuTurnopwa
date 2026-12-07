@@ -48,6 +48,7 @@ import {
   Sun,
   Tag,
   Ticket,
+  Trash,
   UserCircle,
   UsersThree,
   Warning,
@@ -138,6 +139,7 @@ const ICONOS = {
   usuario: [UserCircle, TERRACOTA],
   usuarios: [UsersThree, TERRACOTA],
   cerrar: [X, HEREDA],
+  papelera: [Trash, HEREDA],
   taller: [Vasija, VERDE],
 };
 

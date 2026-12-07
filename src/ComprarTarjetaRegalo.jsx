@@ -10,10 +10,14 @@ import {
   filtrarOpcionesRegaloEstaticas,
   metodosDelTaller,
   opcionesRegaloDinamicas,
+  resolverSuplementos,
+  suplementosDeParametro,
+  suplementosIniciales,
 } from "./catalogoTalleres";
 import { useConfigEspacio } from "./configuracionEspacio";
 import { textoMeses } from "./utils/configEspacio";
 import { MAX_PLAZAS_TARJETA_REGALO } from "./utils/tarjetasRegalo";
+import { euros } from "./utils/formatoPrecio";
 
 // Los bonos mensuales se regalan de uno en uno (cada bono es de una persona)
 const admiteVariasPlazas = (opcion) => opcion?.tipoTaller !== "bono_mensual";
@@ -97,9 +101,22 @@ export default function ComprarTarjetaRegalo() {
     return metodosDelTaller(ficha || {}).map((m) => m.nombre);
   }, [opcionSeleccionada, talleres]);
 
+  // Suplementos elegidos en la página del taller (?suplementos=): la tarjeta los paga y
+  // quien la canjee los tiene ya puestos. Los que falten, como al abrir la página
+  const suplementos = useMemo(() => {
+    const ficha = (talleres || []).find((t) => t.id === opcionSeleccionada?.claseId);
+    if (!ficha) return resolverSuplementos({}, {});
+    const deUrl = suplementosDeParametro(searchParams.get("suplementos"));
+    const elegidos = resolverSuplementos(ficha, { ...suplementosIniciales(ficha), ...deUrl });
+    return elegidos.valido ? elegidos : resolverSuplementos(ficha, suplementosIniciales(ficha));
+  }, [talleres, opcionSeleccionada, searchParams]);
+
   const variasPlazas = admiteVariasPlazas(opcionSeleccionada);
   const plazasNum = variasPlazas ? plazas : 1;
-  const precioTotal = Number(opcionSeleccionada?.precio || 0) * plazasNum;
+  const precioOpcion = Number(opcionSeleccionada?.precio || 0);
+  // Como el servidor (api/_pedidoServidor.js): precio de la opción + suplementos
+  const precioPersona = precioOpcion > 0 ? precioOpcion + suplementos.extra : 0;
+  const precioTotal = precioPersona * plazasNum;
 
   // Sin sesión se piden los datos de contacto en una ventana, igual que al
   // reservar; la cuenta de invitado se abre al enviarlos
@@ -149,7 +166,9 @@ export default function ComprarTarjetaRegalo() {
 
         clase: opcionSeleccionada.clase,
         claseId: opcionSeleccionada.claseId,
-        subtipo: opcionSeleccionada.subtipo || "",
+        // Para enseñar en el resumen; el servidor guarda los suplementos aparte
+        subtipo: [opcionSeleccionada.subtipo, suplementos.texto].filter(Boolean).join(" · "),
+        suplementos: suplementos.elegidos,
         tipoPieza: opcionSeleccionada.tipoPieza || "",
         metodo: opcionSeleccionada.metodo || "",
         tipoTaller: opcionSeleccionada.tipoTaller || "",
@@ -158,8 +177,8 @@ export default function ComprarTarjetaRegalo() {
         requiereTipoPieza: opcionSeleccionada.requiereTipoPieza || false,
 
         precio: precioTotal,
-        precioBase: opcionSeleccionada.precio,
-        precioUnitario: opcionSeleccionada.precio,
+        precioBase: precioPersona,
+        precioUnitario: precioPersona,
         precioTotal,
         plazas: plazasNum,
       },
@@ -210,12 +229,18 @@ export default function ComprarTarjetaRegalo() {
                 La tarjeta regalo será válida solo para:{" "}
                 <strong>
                   {opcionSeleccionada.clase} — {opcionSeleccionada.subtipo}
+                  {suplementos.texto ? ` · ${suplementos.texto}` : ""}
                 </strong>
                 .
               </>
             ) : (
               <>
-                La tarjeta regalo será válida para <strong>{opcionSeleccionada.clase}</strong>.
+                La tarjeta regalo será válida para{" "}
+                <strong>
+                  {opcionSeleccionada.clase}
+                  {suplementos.texto ? ` · ${suplementos.texto}` : ""}
+                </strong>
+                .
                 {metodosAlCanjear.length > 1 &&
                   ` Quien la reciba elige el método (${metodosAlCanjear.join(" o ")}) al reservar.`}
               </>
@@ -245,7 +270,13 @@ export default function ComprarTarjetaRegalo() {
 
                 {opcionSeleccionada?.subtipo && (
                   <p className="mt-2 text-sm font-semibold text-tinta">
-                    {opcionSeleccionada.subtipo} — {opcionSeleccionada.precio} €
+                    {opcionSeleccionada.subtipo} — {euros(opcionSeleccionada.precio)}
+                  </p>
+                )}
+                {suplementos.texto && (
+                  <p className="mt-1 text-sm text-tinta">
+                    {suplementos.texto}
+                    {suplementos.extra > 0 ? ` (+${euros(suplementos.extra)})` : ""}
                   </p>
                 )}
               </div>
@@ -336,8 +367,15 @@ export default function ComprarTarjetaRegalo() {
                 </p>
               )}
 
+              {suplementos.texto && (
+                <p className="mt-1">
+                  <strong>Suplementos:</strong> {suplementos.texto}
+                  {suplementos.extra > 0 ? ` (+${euros(suplementos.extra)})` : ""}
+                </p>
+              )}
+
               <p className="mt-1">
-                <strong>Precio por persona:</strong> {opcionSeleccionada.precio} €
+                <strong>Precio por persona:</strong> {euros(precioPersona)}
               </p>
 
               <p className="mt-1">
@@ -345,7 +383,7 @@ export default function ComprarTarjetaRegalo() {
               </p>
 
               <p className="mt-1 text-base">
-                <strong>Total:</strong> {precioTotal} €
+                <strong>Total:</strong> {euros(precioTotal)}
               </p>
             </div>
           )}
