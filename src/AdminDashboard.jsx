@@ -210,11 +210,7 @@ const AdminDashboard = () => {
                       type="button"
                       className={`pa-pendiente${g.vencido ? " pa-pendiente--vencido" : ""}`}
                       onClick={() =>
-                        navigate(
-                          g.fecha
-                            ? `/admin-reservas-grupos?fecha=${g.fecha}`
-                            : "/admin-reservas-grupos"
-                        )
+                        navigate(`/admin-detalle-grupo?id=${encodeURIComponent(g.id)}`)
                       }
                     >
                       <span>

@@ -357,6 +357,22 @@ export function suplementosAParametro(elegidos = {}) {
     .join(",");
 }
 
+// «Tamaño: Grande · Picoteo» (nombreSuplementos de una reserva) →
+// [{ titulo: "Tamaño", valor: "Grande" }, { titulo: "", valor: "Picoteo" }]:
+// para enseñar cada suplemento por separado tal como se compró.
+export function partesSuplementos(texto = "") {
+  return String(texto || "")
+    .split(" · ")
+    .map((parte) => parte.trim())
+    .filter(Boolean)
+    .map((parte) => {
+      const i = parte.indexOf(": ");
+      return i > 0
+        ? { titulo: parte.slice(0, i), valor: parte.slice(i + 2) }
+        : { titulo: "", valor: parte };
+    });
+}
+
 export function suplementosDeParametro(texto = "") {
   return Object.fromEntries(
     String(texto || "")
