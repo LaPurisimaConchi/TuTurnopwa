@@ -110,6 +110,8 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
   const turnoCerrado = !!turno && turnosMinimo.includes(turno);
 
   const esTorno = /torno/i.test(modalidad);
+  // Un turno sin tornos libres también está completo para quien reserva con torno
+  const completoAqui = (f, t) => completo(f, t, { conTorno: esTorno });
   const plazasQuedan = plazasLibresFranja(
     ocupadas,
     {
@@ -433,7 +435,7 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
               setTurno("");
             }}
             estadoDia={(iso) =>
-              estadoDiaTaller({ clase: claseTurnos, fecha: iso, fechasBloqueadas, fechasHabilitadas, permiteAbrir: true, sinNumeroMinimo: true, diasAbiertos, completo })
+              estadoDiaTaller({ clase: claseTurnos, fecha: iso, fechasBloqueadas, fechasHabilitadas, permiteAbrir: true, sinNumeroMinimo: true, diasAbiertos, completo: completoAqui })
             }
             cargando={!contextoCargado}
             fechaBloqueada={fechaBloqueada}
@@ -458,7 +460,7 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
             onChange={setTurno}
             turnos={turnosDisponibles}
             turnosMinimo={turnosMinimo}
-            turnosCompletos={turnosDisponibles.filter((t) => completo(fechaInicio, t))}
+            turnosCompletos={turnosDisponibles.filter((t) => completoAqui(fechaInicio, t))}
             deshabilitado={!fechaInicio || diaNoDisponible}
             placeholder={!fechaInicio ? "-- Primero selecciona el día --" : "-- Elige turno --"}
           />
