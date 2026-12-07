@@ -7,6 +7,7 @@ import PageContainer from "./PageContainer";
 import BotonWhatsApp from "./components/BotonWhatsApp";
 import { useGuardiaVerificacion } from "./utils/guardiaVerificacion";
 import { tituloDeRuta } from "./utils/titulos";
+import { ponerCanonica } from "./utils/seo";
 
 export default function AppLayout() {
   const location = useLocation();
@@ -15,6 +16,7 @@ export default function AppLayout() {
   // Título de la pestaña por página (los talleres lo cambian con su nombre al cargar)
   useEffect(() => {
     document.title = tituloDeRuta(location.pathname);
+    ponerCanonica(location.pathname);
   }, [location.pathname]);
   const ocultarFooterEn = [];
 

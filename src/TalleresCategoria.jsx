@@ -6,6 +6,7 @@ import { Link, useParams } from "react-router-dom";
 import BotonVolver from "./BotonVolver";
 import TalleresNuevos from "./components/TalleresNuevos";
 import { cargarCategorias } from "./categoriasTalleres";
+import { NoIndexar } from "./utils/seo";
 
 export default function TalleresCategoria() {
   const { categoriaId } = useParams();
@@ -43,6 +44,7 @@ export default function TalleresCategoria() {
   if (estado === "noExiste") {
     return (
       <div className="p-5 bg-crema min-h-screen font-sans">
+        <NoIndexar />
         <BotonVolver />
         <div className="max-w-xl mx-auto bg-white rounded-2xl shadow-md p-8 mt-6 text-center">
           <h1 className="text-2xl font-bold text-tinta mb-3">
