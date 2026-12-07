@@ -18,6 +18,7 @@
     { "source": "/products/CURSOS-Y-BONOS-MENSUALES-c191061004", "destination": "/categoria/cursos_bonos", "permanent": true },
     { "source": "/products/TALLERES-DE-VELAS-c190760028", "destination": "/clases", "permanent": true },
     { "source": "/products", "destination": "/clases", "permanent": true },
+    { "source": "/products/", "destination": "/clases", "permanent": true },
     { "source": "/products/:ruta*", "destination": "/clases", "permanent": true }
   ],
   "rewrites": [
