@@ -19,6 +19,7 @@ import { calcularDiasAbiertos } from "./utils/diasAbiertos";
 import { turnosExtraDesde } from "./utils/turnosExtra";
 import { conTurnosExtra } from "./utils/turnosFecha";
 import { estadoDiaTaller } from "./utils/turnosTaller";
+import { partesSuplementos } from "./catalogoBase";
 const AdminDetalleReservaNuevo = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -1069,18 +1070,8 @@ useEffect(() => {
   );
 
   const plazasReserva = Number(reserva.plazas || 1);
-  // Suplementos tal como se compraron (texto guardado en la reserva:
-  // «Tamaño: Grande · Picoteo»): uno por línea, título aparte si lo tiene.
-  const lineasSuplementos = String(reserva.nombreSuplementos || "")
-    .split(" · ")
-    .map((parte) => parte.trim())
-    .filter(Boolean)
-    .map((parte) => {
-      const i = parte.indexOf(": ");
-      return i > 0
-        ? { titulo: parte.slice(0, i), valor: parte.slice(i + 2) }
-        : { titulo: "", valor: parte };
-    });
+  // Suplementos tal como se compraron (texto guardado en la reserva), uno por etiqueta
+  const lineasSuplementos = partesSuplementos(reserva.nombreSuplementos);
   const faltaSitio =
     !!nuevaFecha &&
     !fechaBloqueadaReprogramacion &&

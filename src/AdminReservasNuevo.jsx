@@ -7,6 +7,7 @@ import BotonVolver from "./BotonVolver";
 import { fechaDMA } from "./utils/formatoFecha";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
+import EtiquetasSuplementos from "./components/EtiquetasSuplementos";
 const AdminReservasNuevo = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -182,6 +183,7 @@ const AdminReservasNuevo = () => {
                           reserva.modalidad ||
                           reserva.tipoClase ||
                           metodoFallback,
+                        nombreSuplementos: reserva.nombreSuplementos || "",
                         plazas: Number(reserva.plazas || 1),
                         estado: reserva.estado || "—",
                         estadoPago: reserva.estadoPago || "—",
@@ -677,6 +679,7 @@ const limpiarFiltros = () => {
                       ? r.nombreDestinatario || r.emailDestinatario || "—"
                       : r.metodo}
                   </p>
+                  {!mostrandoTarjetas && <EtiquetasSuplementos texto={r.nombreSuplementos} />}
 
                   <div style={styles.cardGrid}>
                     <p style={styles.cardTexto}>
@@ -746,6 +749,8 @@ const limpiarFiltros = () => {
       ? r.nombreDestinatario || r.emailDestinatario || "—"
       : r.metodo}
   </span>
+
+  {!mostrandoTarjetas && <EtiquetasSuplementos texto={r.nombreSuplementos} />}
 
   {r.notasInternas > 0 && (
     <>
