@@ -25,6 +25,12 @@ import {
   estadoPublico,
   metodosDelTaller,
   minPersonasHabilitar,
+  opcionesMarcadas,
+  pulsarSuplemento,
+  resolverSuplementos,
+  suplementosDeParametro,
+  suplementosDelTaller,
+  suplementosIniciales,
   variantesDelTaller,
 } from "./catalogoTalleres";
 import BloqueoReserva from "./BloqueoReserva";
@@ -161,6 +167,25 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
   const variantes = useMemo(() => variantesDelTaller(clase), [clase]);
   const conMetodo = metodos.length > 0;
   const conVariante = variantes.length > 0;
+  // Suplementos (casillas y selectores con un extra por persona, con cualquier forma de
+  // precio). En la ficha se eligen
+  // arriba (`eleccion.suplementos`); en la pantalla suelta, aquí (?suplementos= los trae
+  // marcados). Con tarjeta regalo vienen fijos de la tarjeta, que ya los ha pagado (al
+  // canjearla el servidor los copia de la tarjeta a la reserva)
+  const suplementos = useMemo(() => suplementosDelTaller(clase), [clase]);
+  const [suplementosLocales, setSuplementosLocales] = useState(() => ({
+    ...suplementosIniciales(clase),
+    ...suplementosDeParametro(new URLSearchParams(location.search).get("suplementos")),
+  }));
+  const suplementosElegidos = desdeTarjeta
+    ? location.state?.suplementos || {}
+    : incrustado
+    ? eleccion?.suplementos || {}
+    : suplementosLocales;
+  const supResueltos = resolverSuplementos(clase, suplementosElegidos);
+  const faltanSuplementos = !desdeTarjeta && suplementos.length > 0 && !supResueltos.valido;
+  // Con tarjeta, el texto que guardó la tarjeta (aunque la ficha haya cambiado después)
+  const textoSuplementos = (desdeTarjeta && location.state?.nombreSuplementos) || supResueltos.texto;
   const rutaReservas = clase.reservasPath || claseId;
   const sesiones = Number(clase.sesiones || 1);
   // Talleres de varias sesiones: solo se reserva la primera; el resto se reserva más adelante
@@ -317,12 +342,14 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
 
   // Con variantes, el método elegido puede sumar un extra (torno, modelado a mano)
   const extraMetodo = conVariante ? metodoElegido?.extra || 0 : 0;
-
-  const precioUnitario = conVariante
+  const extraSuplementos = desdeTarjeta ? 0 : supResueltos.extra;
+  const precioBase = conVariante
     ? (variante?.precio || 0) + extraMetodo
     : conMetodo
     ? metodoElegido?.precio || 0
     : Number(clase.precio || 0);
+  // Como el servidor (precioPorPersona): sin precio de la opción no se suma nada
+  const precioUnitario = precioBase > 0 ? precioBase + extraSuplementos : 0;
 
   const plazasNum = plazasTarjeta || (Number(plazas) > 0 ? Number(plazas) : 1);
   const precioTotal = precioUnitario * plazasNum;
@@ -382,7 +409,7 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
       return;
     }
 
-    if (!fecha || !turno || (conMetodo && !metodo) || (conVariante && !varianteId)) {
+    if (!fecha || !turno || (conMetodo && !metodo) || (conVariante && !varianteId) || faltanSuplementos) {
       alert("Selecciona todas las opciones, la fecha y el turno.");
       return;
     }
@@ -461,6 +488,10 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
         ...(conMetodo && !conVariante ? { nombreTipoClase: nombreMetodo } : {}),
         ...(conVariante
           ? { [campoVariante]: varianteId, [campoNombreVariante]: variante.nombre }
+          : {}),
+        // Suplementos elegidos ({ suplementoId: opcionId }) y su texto para el perfil y el correo
+        ...(Object.keys(supResueltos.elegidos).length
+          ? { suplementos: supResueltos.elegidos, nombreSuplementos: supResueltos.texto }
           : {}),
         plazas: plazasNum,
         desdeTarjeta,
@@ -568,7 +599,14 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
           tipo: "clase",
           clase: nombreClase,
           claseId,
-          ...(conVariante ? { subtipo: variante.nombre, tipoPieza: varianteId } : {}),
+          ...(conVariante
+            ? {
+                subtipo: [variante.nombre, reserva.nombreSuplementos].filter(Boolean).join(" · "),
+                tipoPieza: varianteId,
+              }
+            : reserva.nombreSuplementos
+            ? { subtipo: reserva.nombreSuplementos }
+            : {}),
           precio: precioTotal,
           precioUnitario,
           precioTotal,
@@ -752,6 +790,50 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
                   </option>
                 ))}
               </select>
+            </div>
+          )}
+
+          {!incrustado && !desdeTarjeta && suplementos.length > 0 && (
+            <div className="space-y-3">
+              {suplementos.map((s) =>
+                s.casilla ? (
+                  <div key={s.id}>
+                    {s.etiqueta && <p className="block font-bold text-sm mb-1">{s.etiqueta}:</p>}
+                    {s.opciones.map((o) => (
+                      <label key={o.id} className="flex items-center gap-2 text-sm font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={opcionesMarcadas(suplementosLocales[s.id]).includes(o.id)}
+                          onChange={() => setSuplementosLocales((previos) => pulsarSuplemento(previos, s, o.id))}
+                        />
+                        {o.nombre}
+                        {o.extra > 0 ? ` (+${euros(o.extra)})` : ""}
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <div key={s.id}>
+                    <label htmlFor={`suplemento-${s.id}`} className="block font-bold text-sm mb-1">
+                      {s.etiqueta}:
+                    </label>
+                    <select
+                      id={`suplemento-${s.id}`}
+                      value={opcionesMarcadas(suplementosLocales[s.id])[0] || ""}
+                      onChange={(e) => setSuplementosLocales((previos) => pulsarSuplemento(previos, s, e.target.value))}
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 text-base"
+                      required={s.eleccion === "obligatoria"}
+                    >
+                      {s.eleccion === "opcional" && <option value="">Ninguno</option>}
+                      {s.opciones.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.nombre}
+                          {o.extra > 0 ? ` (+${euros(o.extra)})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              )}
             </div>
           )}
 
@@ -951,6 +1033,12 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
                 <strong>Método elegido:</strong> {nombreMetodo || "—"}
               </p>
             )}
+            {textoSuplementos && (
+              <p>
+                <strong>Suplementos:</strong> {textoSuplementos}
+                {extraSuplementos > 0 ? ` (+${euros(extraSuplementos)})` : ""}
+              </p>
+            )}
             <p>
               <strong>Precio unitario:</strong>{" "}
               {desdeTarjeta ? "Tarjeta regalo" : `${euros(precioUnitario)}`}
@@ -979,6 +1067,7 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
               diaNoDisponible ||
               (conVariante && !varianteId) ||
               (conMetodo && !metodo) ||
+              faltanSuplementos ||
               !turno ||
               plazasNum > plazasDisponibles ||
               plazasDisponibles <= 0 ||

@@ -118,7 +118,7 @@ function contenidoPorTipo(tipo, datos) {
       intro: "hemos recibido la compra de tu tarjeta regalo. Estos son los datos:",
       filas: [
         ["Código de la tarjeta", datos.codigo],
-        ["Regalo", datos.clase + (datos.subtipo ? ` · ${datos.subtipo}` : "")],
+        ["Regalo", [datos.clase, datos.subtipo, datos.nombreSuplementos].filter(Boolean).join(" · ")],
         ["Plazas", String(plazas)],
         ["Válida hasta", datos.fechaCaducidad ? formatearFecha(datos.fechaCaducidad) : ""],
         ["Para", datos.nombreDestinatario],
@@ -131,7 +131,7 @@ function contenidoPorTipo(tipo, datos) {
     };
   }
 
-  const detalle = datos.nombreTipoClase || datos.nombreTipoPieza || "";
+  const detalle = [datos.nombreTipoClase || datos.nombreTipoPieza, datos.nombreSuplementos].filter(Boolean).join(" · ");
   const taller = datos.clase || "Taller";
   return {
     asunto: `Reserva confirmada: ${taller}`,
@@ -553,7 +553,7 @@ export function construirCorreoTarjetaCancelada({ tarjeta, nombre }) {
   const nota = "Si tienes cualquier duda, escríbenos y te ayudamos.";
   const filas = [
     ["Código de la tarjeta", tarjeta.codigo || ""],
-    ["Regalo", [tarjeta.clase, tarjeta.subtipo].filter(Boolean).join(" · ")],
+    ["Regalo", [tarjeta.clase, tarjeta.subtipo, tarjeta.nombreSuplementos].filter(Boolean).join(" · ")],
     ["Para", tarjeta.nombreDestinatario || ""],
   ].filter(([, valor]) => valor);
 

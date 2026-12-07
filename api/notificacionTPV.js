@@ -258,6 +258,8 @@ async function guardarTarjetaRegaloPagada(orderId, pedido, timestamp) {
     subtipo: pedido.subtipo || "",
     tipoPieza: pedido.tipoPieza || "",
     metodo: pedido.metodo || "",
+    // Suplementos que paga la tarjeta: al canjearla pasan a la reserva
+    ...(pedido.suplementos ? { suplementos: pedido.suplementos, nombreSuplementos: pedido.nombreSuplementos || "" } : {}),
     precioTotal: Number(pedido.precioTotal ?? 0),
     precioOriginal: Number(pedido.precioOriginal ?? 0),
     plazas: Number(pedido.plazas ?? 1),
@@ -356,6 +358,7 @@ async function guardarReservaEnPerfilUsuario(reserva) {
       // La opción elegida (variante de la ficha: «tumba», «mediana»…) y su nombre
       tipoPieza: reserva.tipoPieza || "",
       nombreTipoPieza: reserva.nombreTipoPieza || "",
+      nombreSuplementos: reserva.nombreSuplementos || "",
       codigoReserva: reserva.codigoReserva || "",
     });
   }

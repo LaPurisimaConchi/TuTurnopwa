@@ -1130,6 +1130,14 @@ useEffect(() => {
               {mostrarMetodo ? ` · ${reserva.metodo}` : ""}
             </span>
           </div>
+          {(reserva.nombreTipoPieza || reserva.nombreSuplementos) && (
+            <div style={styles.resumenBloque}>
+              <span style={styles.resumenEtiqueta}>Opción</span>
+              <span style={styles.resumenValor}>
+                {[reserva.nombreTipoPieza, reserva.nombreSuplementos].filter(Boolean).join(" · ")}
+              </span>
+            </div>
+          )}
           <div style={styles.resumenBloque}>
             <span style={styles.resumenEtiqueta}>Total</span>
             <span style={styles.resumenValor}>{reserva.precioTotal} €</span>

@@ -170,6 +170,8 @@ const CanjearTarjetaRegalo = () => {
           subtipo: tarjeta.subtipo || opcionRegalo.subtipo || "",
           tipoPieza: tarjeta.tipoPieza || opcionRegalo.tipoPieza || "",
           metodo: tarjeta.metodo || "",
+          suplementos: tarjeta.suplementos || {},
+          nombreSuplementos: tarjeta.nombreSuplementos || "",
           tipoTaller: tarjeta.tipoTaller || opcionRegalo.tipoTaller || "",
           precio: tarjeta.precioTotal || opcionRegalo.precio || 0,
           precioTotal: tarjeta.precioTotal || opcionRegalo.precio || 0,

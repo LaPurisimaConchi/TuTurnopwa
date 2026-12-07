@@ -16,7 +16,7 @@
 // - grupo: la reserva de grupo del pedido, con el precio por persona de su taller.
 // - tarjeta_regalo: la opción elegida de /comprar-tarjeta-regalo por las plazas.
 import { fichaParaCobrar } from "../src/migracion/parcheTalleres.js";
-import { TALLERES_FIJOS, idRealDeAliasRegalo } from "../src/catalogoBase.js";
+import { TALLERES_FIJOS, idRealDeAliasRegalo, resolverSuplementos } from "../src/catalogoBase.js";
 import {
   MAX_PLAZAS_RESERVA,
   opcionTarjetaRegalo,
@@ -165,7 +165,7 @@ async function pedidoDeReserva(db, uid, orderId) {
       claseId,
       metodo: texto(principal.metodo),
       // La opción elegida (variante de la ficha), para que el pedido la recuerde
-      subtipo: texto(principal.nombreTipoPieza),
+      subtipo: [texto(principal.nombreTipoPieza), texto(principal.nombreSuplementos)].filter(Boolean).join(" · "),
       tipoPieza: texto(principal.tipoPieza),
       fecha: texto(principal.fecha, 10),
       turno: texto(principal.turno, 60),
@@ -332,7 +332,12 @@ async function pedidoDeGrupo(db, uid, orderId, cuerpo) {
   });
   if (cerrado) return fallo(409, cerrado, { codigo: "dia_cerrado" });
 
-  const unidad = precioGrupoPorPersona(ficha, grupo.opcionTaller, grupo.metodoTaller);
+  const unidad = precioGrupoPorPersona(
+    ficha,
+    grupo.opcionTaller,
+    grupo.metodoTaller,
+    grupo.suplementosTaller
+  );
   if (!(unidad > 0)) return fallo(409, "No se ha podido calcular el precio del grupo.", { codigo: "sin_precio" });
   const total = redondear(unidad * plazas);
   const ruta = `reservasGrupos/${grupoId}`;
@@ -377,7 +382,16 @@ async function pedidoDeTarjeta(db, uid, orderId, cuerpo) {
   const plazas = Number(cuerpo.plazas);
   if (!plazasTarjetaValidas(opcion, plazas)) return fallo(400, "Número de personas no válido.");
 
-  const unidad = Number(opcion.precio) || 0;
+  // Suplementos elegidos en la ficha del taller: la tarjeta los paga y quien la canjee
+  // los tiene ya puestos en su reserva
+  const suplementos = resolverSuplementos(ficha || {}, cuerpo.suplementos);
+  if (!suplementos.valido) {
+    return fallo(409, "Los suplementos elegidos ya no están disponibles. Vuelve a la página del taller.", {
+      codigo: "suplementos",
+    });
+  }
+  const precioOpcion = Number(opcion.precio) || 0;
+  const unidad = precioOpcion > 0 ? precioOpcion + suplementos.extra : 0;
   if (!(unidad > 0)) return fallo(409, "No se ha podido calcular el precio de la tarjeta.", { codigo: "sin_precio" });
   const total = redondear(unidad * plazas);
   const esBono = opcion.tipoTaller === "bono_mensual";
@@ -399,6 +413,10 @@ async function pedidoDeTarjeta(db, uid, orderId, cuerpo) {
       rutaReserva: texto(opcion.rutaReserva),
       requiereMetodo: !!opcion.requiereMetodo,
       requiereTipoPieza: !!opcion.requiereTipoPieza,
+      // Aparte del subtipo: el canje reconoce el método por el texto del subtipo
+      ...(Object.keys(suplementos.elegidos).length
+        ? { suplementos: suplementos.elegidos, nombreSuplementos: suplementos.texto }
+        : {}),
       plazas,
       numeroClases: esBono ? Number(ficha?.numeroClases ?? ficha?.NumeroClases) || 0 : 0,
       precioUnitario: redondear(unidad),
