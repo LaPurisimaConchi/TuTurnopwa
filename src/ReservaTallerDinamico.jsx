@@ -312,6 +312,9 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
       : 0
     : disponiblesDe(false);
 
+  // Con el método torno elegido, un turno sin tornos libres también está completo
+  const completoAqui = (f, t) => completo(f, t, { conTorno: conMetodo && metodo === "torno" });
+
   const variante = variantes.find((v) => v.id === varianteId) || null;
   const metodoElegido = metodos.find((m) => m.id === metodo) || null;
 
@@ -345,7 +348,7 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
   };
 
   const estadoDia = (iso) =>
-    estadoDiaTaller({ clase: claseTurnos, fecha: iso, fechasBloqueadas, fechasHabilitadas, permiteAbrir: true, diasAbiertos, completo });
+    estadoDiaTaller({ clase: claseTurnos, fecha: iso, fechasBloqueadas, fechasHabilitadas, permiteAbrir: true, diasAbiertos, completo: completoAqui });
 
   const handleFechaChange = (iso) => {
     setFecha(iso);
@@ -842,7 +845,7 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
             }}
             turnos={turnosDisponibles}
             turnosMinimo={turnosMinimo}
-            turnosCompletos={turnosDisponibles.filter((t) => completo(fecha, t))}
+            turnosCompletos={turnosDisponibles.filter((t) => completoAqui(fecha, t))}
             minimo={minHabilitar}
             deshabilitado={!puedeElegirTurno}
             placeholder={
