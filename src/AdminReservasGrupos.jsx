@@ -12,22 +12,21 @@ import { calcularDiasAbiertos } from "./utils/diasAbiertos";
 import { turnosExtraDesde } from "./utils/turnosExtra";
 import Icono from "./components/Icono";
 import "./AdminDashboard.css";
-import EtiquetaInvitado from "./components/EtiquetaInvitado";
-import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import { importeIngresado } from "./utils/ventaAdmin";
 import { euros } from "./utils/formatoPrecio";
 import { preguntar } from "./utils/avisos";
-import EtiquetasSuplementos from "./components/EtiquetasSuplementos";
+import ListaReservasAdmin from "./components/ListaReservasAdmin";
 
-// El nombre del grupo lleva «Taller — Método — suplementos»: los suplementos van aparte, en etiquetas
-const tituloSinSuplementos = (grupo) => {
-  const titulo = String(grupo.clase || "");
-  const sufijo = grupo.nombreSuplementos ? ` — ${grupo.nombreSuplementos}` : "";
-  return sufijo && titulo.endsWith(sufijo) ? titulo.slice(0, -sufijo.length) : titulo;
-};
 
 const grupoCancelado = (r) => r.cancelada === true || r.estado === "Cancelada";
 const grupoPagado = (r) => String(r.estadoPago || "").toLowerCase() === "pagado";
+// Estado que enseña la fila del grupo (el chip de color)
+const estadoGrupo = (r) => {
+  if (grupoCancelado(r)) return "Cancelada";
+  if (r.estado === "cancelada_por_caducidad") return "Caducada";
+  const estado = String(r.estado || "Pendiente");
+  return estado.charAt(0).toUpperCase() + estado.slice(1);
+};
 
 const AdminReservasGrupos = () => {
   const location = useLocation();
@@ -54,6 +53,9 @@ const [plazoPagoEditado, setPlazoPagoEditado] = useState({});
 const [guardandoPlazoPago, setGuardandoPlazoPago] = useState({});
 
 const [filtroFecha, setFiltroFecha] = useState("");
+const [verPasadas, setVerPasadas] = useState(false);
+// Grupos desplegados en la lista (id → true): se abren al pulsar su fila
+const [abiertos, setAbiertos] = useState({});
 const [filtroEstadoPago, setFiltroEstadoPago] = useState("");
 const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
@@ -113,6 +115,15 @@ useEffect(() => {
       setFiltroFecha(fechaDesdeURL);
     }
   }, [fechaDesdeURL]);
+
+  // Al llegar desde la lista de reservas (?fecha=), los grupos de ese día salen desplegados
+  useEffect(() => {
+    if (!fechaDesdeURL || !reservas.length) return;
+    const delDia = reservas.filter((r) => r.fecha === fechaDesdeURL);
+    if (delDia.length) {
+      setAbiertos((prev) => ({ ...prev, ...Object.fromEntries(delDia.map((r) => [r.id, true])) }));
+    }
+  }, [fechaDesdeURL, reservas]);
 
   useEffect(() => {
     const cargarReservas = async () => {
@@ -785,6 +796,30 @@ const guardarPlazoPago = async (r) => {
     });
   }, [reservas, filtroFecha, filtroEstadoPago]);
 
+  // Lista como la de /admin-reservas-nuevo: de hoy en adelante por día y, si se piden, las
+  // pasadas debajo. Con una fecha en el filtro se enseña ese día tal cual.
+  const hoy = hoyMadrid();
+  const { proximas, pasadasTodas } = useMemo(() => {
+    const filas = reservasFiltradas.map((r) => ({
+      ...r,
+      tipoRegistro: "reserva_grupo",
+      nombre: r.nombreReserva || r.nombreOrganizador || "",
+      notasInternas: (r.notasInternas || []).length,
+      original: r,
+    }));
+    const porFechaYTurno = (a, b) =>
+      String(a.fecha || "").localeCompare(String(b.fecha || "")) ||
+      String(a.turno || "").localeCompare(String(b.turno || ""));
+    if (filtroFecha) return { proximas: filas.sort(porFechaYTurno), pasadasTodas: [] };
+    return {
+      proximas: filas.filter((r) => !(r.fecha < hoy)).sort(porFechaYTurno),
+      pasadasTodas: filas
+        .filter((r) => r.fecha < hoy)
+        .sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")) || porFechaYTurno(a, b)),
+    };
+  }, [reservasFiltradas, filtroFecha, hoy]);
+  const pasadas = verPasadas ? pasadasTodas : [];
+
   const resumen = useMemo(() => {
     const totalReservas = reservasFiltradas.length;
 
@@ -897,47 +932,44 @@ const guardarPlazoPago = async (r) => {
             {reservasFiltradas.length === 0 ? (
               <p style={styles.mensaje}>No hay reservas de grupo.</p>
             ) : (
-              <div style={styles.lista}>
-                {reservasFiltradas.map((r) => (
-                  <div
-  key={r.id}
- style={{
-  ...styles.card,
-  ...(isMobile ? styles.cardMobile : {}),
-  ...(r.estado === "Cancelada" || r.cancelada
-    ? styles.cardCancelada
-    : {}),
-}}
->
-                    <div style={styles.cardTop}>
-                      <div>
-                        <h2 style={styles.cardTitulo}>
-                          {tituloSinSuplementos(r) || "Reserva de grupo"}
-                        </h2>
-                        <EtiquetasSuplementos texto={r.nombreSuplementos} style={{ marginBottom: 6 }} />
-                        <div style={styles.fechaGrupo}>
-                          <p style={styles.cardSubtitulo}>
-                            {fechaDMA(r.fecha) || "—"} · {r.turno || "—"}
-                          </p>
-                          {!editandoFechaGrupo[r.id] && !grupoCancelado(r) && (
-                            <button
-                              type="button"
-                              onClick={() => abrirCambioFecha(r)}
-                              style={styles.botonCambiarFecha}
-                            >
-                              Cambiar fecha
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div style={styles.badges}>
-                        <span style={styles.badgeEstado}>{r.estado || "—"}</span>
-                        {/* "Pendiente" de reserva y de pago a la vez: se muestra una sola vez */}
-                        {String(r.estadoPago || "").toLowerCase() !== String(r.estado || "").toLowerCase() && (
+              <>
+                {!filtroFecha && pasadasTodas.length > 0 && (
+                  <div style={styles.barraPasadas}>
+                    <button type="button" onClick={() => setVerPasadas((v) => !v)} style={styles.botonPasadas}>
+                      {verPasadas ? "Ocultar pasadas" : `Ver pasadas (${pasadasTodas.length})`}
+                    </button>
+                  </div>
+                )}
+                {proximas.length + pasadas.length === 0 ? (
+                  <p style={styles.mensaje}>No hay reservas de grupo de hoy en adelante.</p>
+                ) : (
+                  <ListaReservasAdmin
+                    proximas={proximas}
+                    pasadas={pasadas}
+                    estadoDe={estadoGrupo}
+                    esMovil={isMobile}
+                    sinEtiquetaGrupo
+                    abiertos={abiertos}
+                    onAbrir={(fila) => setAbiertos((prev) => ({ ...prev, [fila.id]: !prev[fila.id] }))}
+                    renderDetalle={(fila) => {
+                      const r = fila.original;
+                      return (
+                        <>
+                    <div style={styles.cabeceraDetalle}>
+                      {!editandoFechaGrupo[r.id] && !grupoCancelado(r) && (
+                        <button
+                          type="button"
+                          onClick={() => abrirCambioFecha(r)}
+                          style={styles.botonCambiarFecha}
+                        >
+                          Cambiar fecha
+                        </button>
+                      )}
+                      {/* "Pendiente" de reserva y de pago a la vez: se muestra una sola vez */}
+                      {!grupoPagado(r) &&
+                        String(r.estadoPago || "").toLowerCase() !== String(r.estado || "").toLowerCase() && (
                           <span style={styles.badgePago}>Pago: {r.estadoPago || "—"}</span>
                         )}
-                      </div>
                     </div>
 
                     {editandoFechaGrupo[r.id] && !grupoCancelado(r) && (
@@ -955,8 +987,6 @@ const guardarPlazoPago = async (r) => {
 
                     <div style={styles.infoGrid}>
                       <div style={styles.infoBox}>
-                       <p><strong>Personas:</strong> {r.plazas}</p>
-
 <p>
   <strong>Modo de pago:</strong>{" "}
   {r.modoPago === "individual" ? "Individual" : "Completo"}
@@ -1072,7 +1102,6 @@ const guardarPlazoPago = async (r) => {
       </>
     )}
 
-<p><strong>Total:</strong> {r.precioTotal}€</p>
 <p><strong>OrderId:</strong> {r.orderId || "—"}</p>
 {r.modoPago === "individual" && r.enlacePagoGrupo && (
   <div style={{ marginTop: 12 }}>
@@ -1110,19 +1139,7 @@ const guardarPlazoPago = async (r) => {
     </p>
   )}
 
-  <p><strong>Nombre:</strong> {r.nombreReserva}<EtiquetaInvitado invitado={r.invitado} /><EtiquetaVentaAdmin venta={r.ventaAdmin} /></p>
-  <p><strong>Teléfono:</strong> {r.telefono}</p>
   <p><strong>Email:</strong> {r.email || "—"}</p>
-  {r.telefono && (
-  <a
-    href={`https://wa.me/34${String(r.telefono).replace(/\D/g, "")}`}
-    target="_blank"
-    rel="noopener noreferrer"
-    style={styles.btnWhatsApp}
-  >
-    WhatsApp organizador
-  </a>
-)}
 </div>
                     </div>
 
@@ -1353,9 +1370,12 @@ const guardarPlazoPago = async (r) => {
                           : "Guardar nota"}
                       </button>
                     </div>
-                  </div>
-                ))}
-              </div>
+                        </>
+                      );
+                    }}
+                  />
+                )}
+              </>
             )}
           </>
         )}
@@ -1568,6 +1588,24 @@ textoProgreso: {
     display: "flex",
     flexDirection: "column",
     gap: 20,
+  },
+  barraPasadas: { display: "flex", justifyContent: "flex-end", margin: "4px 0 12px" },
+  botonPasadas: {
+    padding: "5px 12px",
+    borderRadius: 999,
+    border: "1px solid #e7dccb",
+    backgroundColor: "#f6efe6",
+    color: "#7a6858",
+    fontSize: "0.8rem",
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  cabeceraDetalle: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+    margin: "10px 0 12px",
   },
   card: {
     backgroundColor: "#fdfaf5",

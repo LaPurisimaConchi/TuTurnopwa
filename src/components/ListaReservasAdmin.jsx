@@ -10,6 +10,7 @@ import EtiquetaInvitado from "./EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./EtiquetaVentaAdmin";
 import EtiquetasSuplementos from "./EtiquetasSuplementos";
 import IconoWhatsApp from "./IconoWhatsApp";
+import Icono from "./Icono";
 
 const TONOS_ESTADO = {
   Confirmada: { color: "#2f6b2f", backgroundColor: "#e0f0dc" },
@@ -58,14 +59,14 @@ function agruparPorDia(lista) {
 }
 
 // Título y detalle de la reserva. Los grupos guardan en `clase` «Taller — Método — suplementos».
-function datosTaller(r) {
+function datosTaller(r, sinEtiquetaGrupo) {
   if (r.tipoRegistro === "reserva_grupo") {
     const partes = String(r.clase || "").split(" — ");
     const resto = partes.slice(1).filter((p) => p && p !== r.nombreSuplementos);
     return {
       titulo: partes[0] || "Reserva de grupo",
       detalle: [...resto, r.nombreGrupo ? `«${r.nombreGrupo}»` : ""].filter(Boolean).join(" · "),
-      grupo: true,
+      grupo: !sinEtiquetaGrupo,
     };
   }
   const metodo = r.metodo && r.metodo !== "—" ? mayuscula(r.metodo) : "";
@@ -80,9 +81,18 @@ function Chip({ children, tono, style }) {
   return <span style={{ ...estilos.chip, ...(tono || estilos.chipNeutro), ...style }}>{children}</span>;
 }
 
-function FilaReserva({ r, estado, esMovil, onAbrir }) {
+function FilaReserva({ r, estado, esMovil, onAbrir, abierto, sinEtiquetaGrupo }) {
   const [inicio, fin] = String(r.turno || "").split("-");
-  const { titulo, detalle, grupo } = datosTaller(r);
+  const { titulo, detalle, grupo } = datosTaller(r, sinEtiquetaGrupo);
+  const desplegable = abierto !== undefined;
+  const flecha = desplegable && (
+    <span
+      aria-hidden="true"
+      style={{ ...estilos.flecha, transform: abierto ? "rotate(-90deg)" : "rotate(90deg)" }}
+    >
+      <Icono nombre="siguiente" tamano={16} />
+    </span>
+  );
   const cancelada = estado === "Cancelada";
   const cobro = r.ventaAdmin && r.ventaAdmin.cuentaIngresos !== true ? cobroPorId(r.ventaAdmin.cobro) : null;
   const telefono = String(r.telefono || "").replace(/\D/g, "");
@@ -167,6 +177,7 @@ function FilaReserva({ r, estado, esMovil, onAbrir }) {
     tabIndex: 0,
     onClick: abrir,
     onKeyDown: alTeclado,
+    ...(desplegable ? { "aria-expanded": abierto } : {}),
   };
 
   if (esMovil) {
@@ -174,7 +185,10 @@ function FilaReserva({ r, estado, esMovil, onAbrir }) {
       <div {...comun} style={{ ...estilos.filaMovil, ...(cancelada ? estilos.filaCancelada : null) }}>
         <div style={estilos.filaMovilArriba}>
           {hora}
-          <Chip tono={TONOS_ESTADO[estado]}>{estado}</Chip>
+          <span style={estilos.estadoYFlecha}>
+            <Chip tono={TONOS_ESTADO[estado]}>{estado}</Chip>
+            {flecha}
+          </span>
         </div>
         {taller}
         <div style={estilos.filaMovilAbajo}>
@@ -191,7 +205,10 @@ function FilaReserva({ r, estado, esMovil, onAbrir }) {
       {taller}
       {cliente}
       <div style={estilos.derecha}>
-        <Chip tono={TONOS_ESTADO[estado]}>{estado}</Chip>
+        <span style={estilos.estadoYFlecha}>
+          <Chip tono={TONOS_ESTADO[estado]}>{estado}</Chip>
+          {flecha}
+        </span>
         {importe}
       </div>
     </div>
@@ -223,32 +240,40 @@ function CabeceraDia({ fecha, reservas, estadoDe }) {
   );
 }
 
-function BloqueDias({ grupos, estadoDe, esMovil, onAbrir }) {
+function BloqueDias({ grupos, estadoDe, esMovil, onAbrir, abiertos, renderDetalle, sinEtiquetaGrupo }) {
   return grupos.map((g) => (
     <React.Fragment key={g.fecha}>
       <CabeceraDia fecha={g.fecha} reservas={g.reservas} estadoDe={estadoDe} />
       {g.reservas.map((r) => (
-        <FilaReserva
-          key={`${r.claseId}-${r.fecha}-${r.orderId}-${r.id}`}
-          r={r}
-          estado={estadoDe(r)}
-          esMovil={esMovil}
-          onAbrir={onAbrir}
-        />
+        <React.Fragment key={`${r.claseId}-${r.fecha}-${r.orderId}-${r.id}`}>
+          <FilaReserva
+            r={r}
+            estado={estadoDe(r)}
+            esMovil={esMovil}
+            onAbrir={onAbrir}
+            abierto={renderDetalle ? !!abiertos?.[r.id] : undefined}
+            sinEtiquetaGrupo={sinEtiquetaGrupo}
+          />
+          {renderDetalle && abiertos?.[r.id] && (
+            <div style={esMovil ? estilos.detalleMovil : estilos.detalle}>{renderDetalle(r)}</div>
+          )}
+        </React.Fragment>
       ))}
     </React.Fragment>
   ));
 }
 
-// `proximas` en orden ascendente; `pasadas` (solo si se enseñan) de la más reciente a la más antigua
-export default function ListaReservasAdmin({ proximas, pasadas = [], estadoDe, esMovil, onAbrir }) {
+// `proximas` en orden ascendente; `pasadas` (solo si se enseñan) de la más reciente a la más antigua.
+// Con `renderDetalle`, pulsar una fila la despliega (`abiertos[id]`) en vez de navegar: lo usa
+// /admin-reservas-grupos para tener a mano la gestión de cada grupo.
+export default function ListaReservasAdmin({ proximas, pasadas = [], ...resto }) {
   return (
     <div style={estilos.lista}>
-      <BloqueDias grupos={agruparPorDia(proximas)} estadoDe={estadoDe} esMovil={esMovil} onAbrir={onAbrir} />
+      <BloqueDias grupos={agruparPorDia(proximas)} {...resto} />
       {pasadas.length > 0 && (
         <>
           <div style={estilos.separadorPasadas}>Pasadas</div>
-          <BloqueDias grupos={agruparPorDia(pasadas)} estadoDe={estadoDe} esMovil={esMovil} onAbrir={onAbrir} />
+          <BloqueDias grupos={agruparPorDia(pasadas)} {...resto} />
         </>
       )}
     </div>
@@ -319,6 +344,18 @@ const estilos = {
     verticalAlign: "middle",
     marginLeft: 6,
     color: "#1f9d55",
+  },
+  estadoYFlecha: { display: "inline-flex", alignItems: "center", gap: 6 },
+  flecha: { display: "inline-flex", color: "#9a8a6a", transition: "transform 0.15s" },
+  detalle: {
+    padding: "4px 16px 16px 96px",
+    backgroundColor: "#fdfaf5",
+    borderTop: "1px dashed #eadfd2",
+  },
+  detalleMovil: {
+    padding: "4px 12px 14px",
+    backgroundColor: "#fdfaf5",
+    borderTop: "1px dashed #eadfd2",
   },
   derecha: { display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, textAlign: "right" },
   importe: { display: "flex", flexDirection: "column", alignItems: "flex-end" },
