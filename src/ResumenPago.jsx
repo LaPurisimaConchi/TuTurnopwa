@@ -127,6 +127,7 @@ export default function ResumenPago() {
     opcionId,
     grupoId,
     incluyeCambioTorno,
+    suplementos,
   } = state;
 
   const plazasNum = Number(plazas) > 0 ? Number(plazas) : 1;
@@ -234,6 +235,8 @@ export default function ResumenPago() {
         orderId,
         claseId: claseId || "",
         opcionId: opcionId || "",
+        // Suplementos de la tarjeta regalo (las reservas y los grupos ya los llevan guardados)
+        suplementos: suplementos || {},
         grupoId: grupoId || "",
         plazas: plazasNum,
         fechaInicio: fechaInicio || "",

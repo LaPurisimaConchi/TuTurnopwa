@@ -16,7 +16,14 @@ import {
   exigeCuenta,
   formatearEuros,
   metodosDelTaller,
+  opcionesMarcadas,
+  pulsarSuplemento,
   precioDesde,
+  resolverSuplementos,
+  suplementosAParametro,
+  suplementosDeParametro,
+  suplementosDelTaller,
+  suplementosIniciales,
   variantesDelTaller,
 } from "./catalogoTalleres";
 import { edicionesReservables, esMonografico } from "./utils/monografico";
@@ -24,6 +31,7 @@ import { etiquetaSesiones } from "./catalogoBase";
 import { diasCaducidadBono } from "./utils/estadoBono";
 import { fechaDMA, hoyMadrid } from "./utils/formatoFecha";
 import { esSeccionDuracion, resumenDuracion } from "./utils/duracionTurno";
+import { NoIndexar } from "./utils/seo";
 
 const NOTA_TARIFAS =
   "Las tarifas están sujetas a cambios. Si no asistes a tu formación en la fecha original y deseas reprogramarla cuando las tarifas hayan cambiado, deberás abonar la diferencia o elegir una formación acorde a la cantidad ya pagada.";
@@ -79,6 +87,7 @@ export default function TallerDinamico() {
   if (!clase || estadoPublico(clase) !== "activa") {
     return (
       <PantallaConVolver>
+        <NoIndexar />
         <div className="bg-white text-[#333] font-sans max-w-3xl w-full mx-auto shadow-md rounded-2xl overflow-hidden p-8">
           <h1 className="text-2xl md:text-3xl font-bold text-tinta mb-4">
             {clase ? "Este taller no está disponible ahora mismo" : "Este taller no existe"}
@@ -167,13 +176,58 @@ export function VistaTaller({ claseId, clase, imagenes = [] }) {
     );
   });
 
+  // Suplementos (con precio por tipo o tamaño): selectores con una opción elegida de
+  // entrada y casillas sin marcar. Con tarjeta regalo no se ofrecen
+  const suplementos = suplementosDelTaller(clase);
+  const [elegidosSup, setElegidosSup] = useState(() => {
+    const deUrl = suplementosDeParametro(new URLSearchParams(location.search).get("suplementos"));
+    const iniciales = suplementosIniciales(clase);
+    const desdeUrl = resolverSuplementos(clase, { ...iniciales, ...deUrl });
+    return desdeUrl.valido ? desdeUrl.elegidos : iniciales;
+  });
+  const extraSuplementos = resolverSuplementos(clase, elegidosSup).extra;
+  // Cómo se enseñan: cada suplemento con su título; las casillas sin título que van
+  // seguidas, juntas bajo «Extras» (si no, parecerían una opción más de lo de arriba)
+  const bloquesSuplementos = suplementos.reduce((bloques, suplemento) => {
+    const sinTitulo = suplemento.casilla && !suplemento.etiqueta;
+    const ultimo = bloques[bloques.length - 1];
+    if (sinTitulo && ultimo?.extras) ultimo.suplementos.push(suplemento);
+    else {
+      bloques.push({
+        clave: suplemento.id,
+        titulo: sinTitulo ? "Extras" : suplemento.etiqueta,
+        extras: sinTitulo,
+        casillas: suplemento.casilla,
+        suplementos: [suplemento],
+      });
+    }
+    return bloques;
+  }, []);
+  // Las casillas se marcan y desmarcan; «Ninguno» (opcionId vacío) quita la elegida
+  const cambiarSuplemento = (suplemento, opcionId) =>
+    setElegidosSup((previos) => pulsarSuplemento(previos, suplemento, opcionId));
+
   // Con opciones que elegir, reservar necesita que haya una elegida en cada grupo
   // Precio según lo elegido (tipo o tamaño + extra del método); si no se puede
   // saber, el «desde» de siempre
   const varianteElegida = variantes.find((v) => v.id === elegidas.variante);
   const metodoElegido = metodosDelProducto.find((m) => m.id === elegidas.metodo);
-  const precioExacto = varianteElegida
+  // Sin tipo ni método que elegir, el del único método o el precio del taller
+  const metodoUnico = metodos.length === 1 ? metodos[0] : null;
+  const precioBase = varianteElegida
     ? varianteElegida.precio + (metodoElegido?.extra || 0)
+    : !variantes.length && (metodoElegido || metodoUnico)?.precio > 0
+    ? (metodoElegido || metodoUnico).precio
+    : !variantes.length && !metodos.length
+    ? Number(clase.precio) || 0
+    : 0;
+  // Los suplementos suman al precio por persona con cualquier forma de precio
+  const precioExacto = suplementos.length
+    ? precioBase > 0
+      ? precioBase + extraSuplementos
+      : 0
+    : varianteElegida
+    ? precioBase
     : !variantes.length && metodoElegido?.precio > 0 && !preciosIguales
     ? metodoElegido.precio
     : 0;
@@ -187,6 +241,8 @@ export function VistaTaller({ claseId, clase, imagenes = [] }) {
   grupos.forEach((g) => {
     if (elegidas[g.clave]) parametros.set(g.clave, elegidas[g.clave]);
   });
+  // Los suplementos van a la reserva, a los grupos y a la tarjeta regalo
+  if (suplementosAParametro(elegidosSup)) parametros.set("suplementos", suplementosAParametro(elegidosSup));
   const destinoGrupo = `/reserva-grupos?taller=${encodeURIComponent(claseId)}${
     parametros.toString() ? `&${parametros.toString()}` : ""
   }`;
@@ -286,7 +342,7 @@ export function VistaTaller({ claseId, clase, imagenes = [] }) {
               </p>
             )}
 
-            {grupos.length > 0 && !(reservaEnFicha && desdeTarjeta) && (
+            {(grupos.length > 0 || suplementos.length > 0) && !(reservaEnFicha && desdeTarjeta) && (
               <div className="mt-3 mb-5 space-y-4 rounded-2xl bg-crema border border-linea p-4">
                 {grupos.map((grupo) => (
                   <div key={grupo.clave} role="radiogroup" aria-label={grupo.etiqueta}>
@@ -325,6 +381,66 @@ export function VistaTaller({ claseId, clase, imagenes = [] }) {
                     </div>
                   </div>
                 ))}
+                {bloquesSuplementos.length > 0 && (
+                  <div className={`space-y-4 ${grupos.length ? "border-t border-linea pt-4" : ""}`}>
+                    {bloquesSuplementos.map((bloque) => (
+                      <div
+                        key={bloque.clave}
+                        role={bloque.casillas ? "group" : "radiogroup"}
+                        aria-label={bloque.titulo}
+                      >
+                        <h2 className="text-sm font-bold uppercase tracking-wide text-tinta mb-2">
+                          {bloque.titulo}
+                        </h2>
+                        <div className="flex flex-wrap gap-2">
+                          {bloque.suplementos.flatMap((suplemento) =>
+                            // «Una o ninguna» empieza con «Ninguno», marcado de entrada
+                            (suplemento.eleccion === "opcional"
+                              ? [{ id: "", nombre: "Ninguno", extra: 0 }, ...suplemento.opciones]
+                              : suplemento.opciones
+                            ).map((opcion) => {
+                              const marcadas = opcionesMarcadas(elegidosSup[suplemento.id]);
+                              const elegida = opcion.id ? marcadas.includes(opcion.id) : !marcadas.length;
+                              return (
+                                <button
+                                  key={`${suplemento.id}-${opcion.id || "ninguno"}`}
+                                  type="button"
+                                  role={suplemento.casilla ? "checkbox" : "radio"}
+                                  aria-checked={elegida}
+                                  onClick={() => cambiarSuplemento(suplemento, opcion.id)}
+                                  className={`px-4 py-2 rounded-xl border text-left transition ${
+                                    suplemento.casilla ? "flex items-center gap-2" : ""
+                                  } ${
+                                    elegida
+                                      ? "bg-terracota border-terracota text-white ring-2 ring-terracota-suave"
+                                      : "bg-mostaza-suave border-mostaza text-tinta hover:bg-mostaza/40"
+                                  }`}
+                                >
+                                  {suplemento.casilla && (
+                                    <span
+                                      aria-hidden="true"
+                                      className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[11px] leading-none ${
+                                        elegida ? "border-white bg-white text-terracota" : "border-tinta/50 bg-white"
+                                      }`}
+                                    >
+                                      {elegida ? "✓" : ""}
+                                    </span>
+                                  )}
+                                  <span>
+                                    <span className="block text-sm font-semibold">{opcion.nombre}</span>
+                                    {opcion.extra > 0 && (
+                                      <span className="block text-xs">+{formatearEuros(opcion.extra)}</span>
+                                    )}
+                                  </span>
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <p className="text-xs text-tinta-suave">
                   {reservaEnFicha
                     ? "Lo que elijas se aplica a la reserva de más abajo."
@@ -417,7 +533,7 @@ export function VistaTaller({ claseId, clase, imagenes = [] }) {
                       incrustado
                       claseId={claseId}
                       clase={clase}
-                      eleccion={{ variante: elegidas.variante, metodo: elegidas.metodo }}
+                      eleccion={{ variante: elegidas.variante, metodo: elegidas.metodo, suplementos: elegidosSup }}
                     />
                   )}
                 </div>

@@ -149,7 +149,7 @@ const resumenDe = (reserva, evaluacion, { tipo, codigo, configEspacio }) => ({
   metodo:
     tipo === "grupo"
       ? reserva.nombreGrupo || ""
-      : [...new Set([reserva.nombreTipoPieza, reserva.nombreTipoClase || reserva.metodo].filter(Boolean))].join(" · "),
+      : [...new Set([reserva.nombreTipoPieza, reserva.nombreTipoClase || reserva.metodo, reserva.nombreSuplementos].filter(Boolean))].join(" · "),
   plazas: Number(reserva.plazas || 1),
   reprogramada: !!reserva.reprogramada,
   fechaOriginal: reserva.fechaOriginal || "",

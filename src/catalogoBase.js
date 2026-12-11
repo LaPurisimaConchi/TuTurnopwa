@@ -230,6 +230,159 @@ export function variantesDelTaller(clase = {}) {
     }));
 }
 
+// Suplementos de un taller (con cualquier forma de precio: por método, por tipo o
+// tamaño o único): más «Qué se elige» que suman un extra al precio por persona.
+// clase.suplementos = [{ id, etiqueta, eleccion, opciones: [{ id, nombre, extra }] }].
+// `eleccion` dice cómo se elige (ELECCIONES_SUPLEMENTO): una obligatoria (la de
+// siempre, si falta), una o ninguna, o varias. Uno de una sola opción es siempre una
+// casilla que se marca o no («varias»). `casilla`: sus opciones se marcan como
+// casillas. Vacío si no tiene, y siempre en bonos y monográficos.
+export const ELECCIONES_SUPLEMENTO = [
+  { id: "obligatoria", nombre: "Hay que elegir una" },
+  { id: "opcional", nombre: "Una o ninguna" },
+  { id: "varias", nombre: "Varias (ninguna, una o más)" },
+];
+
+export function suplementosDelTaller(clase = {}) {
+  if (clase.tipoProducto === "bono" || clase.monografico === true) return [];
+  if (!Array.isArray(clase.suplementos)) return [];
+  return clase.suplementos
+    .filter((s) => s?.id && Array.isArray(s.opciones))
+    .map((s) => {
+      const opciones = s.opciones
+        .filter((o) => o?.id)
+        .map((o) => ({ id: o.id, nombre: o.nombre || o.id, extra: Math.max(0, Number(o.extra) || 0) }));
+      const eleccion =
+        opciones.length === 1
+          ? "varias"
+          : ELECCIONES_SUPLEMENTO.some((e) => e.id === s.eleccion)
+          ? s.eleccion
+          : "obligatoria";
+      const casilla = eleccion === "varias";
+      // Una casilla suelta puede no llevar título (solo se ve su opción); el resto siempre lo lleva
+      const etiqueta = String(s.etiqueta || "").trim() || (opciones.length === 1 ? "" : "Suplemento");
+      return { id: s.id, etiqueta, eleccion, opciones, casilla };
+    })
+    .filter((s) => s.opciones.length);
+}
+
+// Lo marcado de un suplemento como lista de ids: lo elegido se guarda como un id (una) o
+// como una lista (varias; la base de datos puede devolverla como objeto {0: …})
+export function opcionesMarcadas(valor) {
+  const lista = Array.isArray(valor)
+    ? valor
+    : valor && typeof valor === "object"
+    ? Object.values(valor)
+    : String(valor ?? "").split(".");
+  return [...new Set(lista.map((v) => String(v ?? "").trim()).filter(Boolean))];
+}
+
+// Lo elegido tras pulsar una opción: en «varias» se marca o desmarca; en «una o
+// ninguna», `opcionId` vacío («Ninguno») la quita; en «obligatoria», se cambia
+export function pulsarSuplemento(elegidos = {}, suplemento, opcionId) {
+  const nuevos = { ...elegidos };
+  if (suplemento.casilla) {
+    const marcadas = opcionesMarcadas(elegidos[suplemento.id]);
+    const lista = marcadas.includes(opcionId)
+      ? marcadas.filter((id) => id !== opcionId)
+      : [...marcadas, opcionId];
+    // En el orden de la ficha
+    const ordenadas = suplemento.opciones.map((o) => o.id).filter((id) => lista.includes(id));
+    if (ordenadas.length) nuevos[suplemento.id] = ordenadas;
+    else delete nuevos[suplemento.id];
+  } else if (opcionId) {
+    nuevos[suplemento.id] = opcionId;
+  } else {
+    delete nuevos[suplemento.id];
+  }
+  return nuevos;
+}
+
+// Lo elegido en los suplementos ({ suplementoId: opcionId | [opcionId…] }) con su
+// extra y su texto. `valido` es false si falta uno obligatorio, si se marcan varias en
+// uno de elegir una o si algo no existe en la ficha.
+export function resolverSuplementos(clase = {}, elegidos = {}) {
+  const lista = suplementosDelTaller(clase);
+  const mapa = elegidos && typeof elegidos === "object" ? elegidos : {};
+  let extra = 0;
+  let valido = true;
+  const partes = [];
+  const limpios = {};
+
+  lista.forEach((s) => {
+    const ids = opcionesMarcadas(mapa[s.id]);
+    const opciones = ids.map((id) => s.opciones.find((o) => o.id === id));
+    if (opciones.some((o) => !o)) valido = false;
+    const buenas = s.opciones.filter((o) => ids.includes(o.id));
+    if (!buenas.length) {
+      if (s.eleccion === "obligatoria") valido = false;
+      return;
+    }
+    if (!s.casilla && buenas.length > 1) {
+      valido = false;
+      return;
+    }
+    limpios[s.id] = s.casilla ? buenas.map((o) => o.id) : buenas[0].id;
+    buenas.forEach((o) => {
+      extra += o.extra;
+    });
+    const nombres = buenas.map((o) => o.nombre).join(", ");
+    partes.push(s.etiqueta ? `${s.etiqueta}: ${nombres}` : nombres);
+  });
+  // Nada que no sea un suplemento de la ficha
+  if (Object.keys(mapa).some((k) => opcionesMarcadas(mapa[k]).length && !lista.some((s) => s.id === k))) {
+    valido = false;
+  }
+
+  return { valido, extra, elegidos: limpios, texto: partes.join(" · ") };
+}
+
+// Lo elegido en los suplementos al empezar: en los de elegir una obligatoria, la
+// primera; el resto, sin nada marcado
+export function suplementosIniciales(clase = {}) {
+  return Object.fromEntries(
+    suplementosDelTaller(clase)
+      .filter((s) => s.eleccion === "obligatoria")
+      .map((s) => [s.id, s.opciones[0].id])
+  );
+}
+
+// Los suplementos elegidos en la URL (?suplementos=tamano:grande,esmalte:cobre.plata).
+// Los ids solo llevan letras y números, así que «.» separa las opciones de «varias»
+export function suplementosAParametro(elegidos = {}) {
+  return Object.entries(elegidos || {})
+    .map(([k, v]) => [k, opcionesMarcadas(v)])
+    .filter(([, ids]) => ids.length)
+    .map(([k, ids]) => `${k}:${ids.join(".")}`)
+    .join(",");
+}
+
+// «Tamaño: Grande · Picoteo» (nombreSuplementos de una reserva) →
+// [{ titulo: "Tamaño", valor: "Grande" }, { titulo: "", valor: "Picoteo" }]:
+// para enseñar cada suplemento por separado tal como se compró.
+export function partesSuplementos(texto = "") {
+  return String(texto || "")
+    .split(" · ")
+    .map((parte) => parte.trim())
+    .filter(Boolean)
+    .map((parte) => {
+      const i = parte.indexOf(": ");
+      return i > 0
+        ? { titulo: parte.slice(0, i), valor: parte.slice(i + 2) }
+        : { titulo: "", valor: parte };
+    });
+}
+
+export function suplementosDeParametro(texto = "") {
+  return Object.fromEntries(
+    String(texto || "")
+      .split(",")
+      .map((par) => par.split(":"))
+      .filter(([k, v]) => k && v)
+      .map(([k, v]) => [k, v.includes(".") ? v.split(".") : v])
+  );
+}
+
 // Métodos en los que se imparte (torno, modelado, decoración). Si el taller
 // tiene variantes, el precio sale de la variante (más el `extra` del método, si
 // lo tiene) y el método reparte las plazas; si no, cada método trae su precio. Vacío = sin método.

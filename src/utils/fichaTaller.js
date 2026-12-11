@@ -20,6 +20,7 @@ import {
   METODOS_TALLER,
   exigeCuenta,
   metodosDelTaller,
+  suplementosDelTaller,
   variantesDelTaller,
 } from "../catalogoTalleres";
 
@@ -52,6 +53,9 @@ export const FORMULARIO_VACIO = {
   precios: { torno: "", modelado: "", decoracion: "" },
   varianteEtiqueta: "Tipo de pieza",
   variantes: [],
+  // Más «Qué se elige» con un extra por opción (cualquier forma de precio, no en bonos):
+  // [{ id, etiqueta, opciones: [{ id, nombre, extra }] }]; una sola opción = casilla
+  suplementos: [],
   extrasMetodo: { torno: "", modelado: "" },
   precioUnico: "",
   maxTotales: "10",
@@ -185,6 +189,14 @@ export function formularioDesdeClase(id, clase = {}) {
     },
     varianteEtiqueta: clase.variante?.etiqueta || "Tipo de pieza",
     variantes: variantes.map((v) => ({ id: v.id, nombre: v.nombre, precio: String(v.precio || "") })),
+    suplementos: suplementosDelTaller(clase).map((s) => ({
+      id: s.id,
+      etiqueta: s.etiqueta,
+      // Uno de una sola opción se carga como «obligatoria» para que, si se le añaden más,
+      // empiece como hasta ahora (al guardarlo con una sola sigue siendo una casilla)
+      eleccion: s.opciones.length > 1 ? s.eleccion : "obligatoria",
+      opciones: s.opciones.map((o) => ({ id: o.id, nombre: o.nombre, extra: o.extra ? String(o.extra) : "" })),
+    })),
     extrasMetodo: {
       torno: clase.extrasMetodo?.torno ? String(clase.extrasMetodo.torno) : "",
       modelado: clase.extrasMetodo?.modelado ? String(clase.extrasMetodo.modelado) : "",
@@ -252,6 +264,47 @@ export function horariosDesdeTexto(horariosTexto = {}, minimoTexto = {}, duracio
   return { horarios, horariosMinimo, turnos };
 }
 
+// Id que no se repite dentro de una lista (los nombres pueden dar el mismo)
+function idSinRepetir(base, usados) {
+  let id = base || "opcion";
+  for (let n = 2; usados.has(id); n += 1) id = `${base || "opcion"}${n}`;
+  usados.add(id);
+  return id;
+}
+
+// Los suplementos del formulario tal como se guardan en la ficha. Se quitan las
+// opciones sin nombre y los suplementos que se quedan sin ninguna
+export function suplementosDesdeFormulario(lista = []) {
+  const idsSuplementos = new Set();
+  const resultado = (Array.isArray(lista) ? lista : [])
+    .map((s) => {
+      const idsOpciones = new Set();
+      const opciones = (s.opciones || [])
+        .filter((o) => String(o.nombre || "").trim())
+        .map((o) => ({
+          id: idSinRepetir(o.id || generarId(o.nombre), idsOpciones),
+          nombre: o.nombre.trim(),
+          extra: numeroPositivo(o.extra),
+        }));
+      return { s, opciones };
+    })
+    .filter(({ opciones }) => opciones.length)
+    .map(({ s, opciones }) => ({
+      id: idSinRepetir(s.id || generarId(s.etiqueta) || "suplemento", idsSuplementos),
+      // Sin título: una casilla se queda sin él; un selector lleva «Suplemento»
+      etiqueta: String(s.etiqueta || "").trim() || (opciones.length === 1 ? "" : "Suplemento"),
+      // Cómo se elige (solo con varias opciones; una sola es siempre una casilla)
+      eleccion:
+        opciones.length > 1 && ["obligatoria", "opcional", "varias"].includes(s.eleccion)
+          ? s.eleccion
+          : opciones.length > 1
+          ? "obligatoria"
+          : "varias",
+      opciones,
+    }));
+  return resultado.length ? resultado : null;
+}
+
 export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) {
   const esBono = form.tipoProducto === "bono";
   const duracionMinutos = minutosDesdeHoras(form.duracionHoras) || DURACION_POR_DEFECTO_MIN;
@@ -263,7 +316,11 @@ export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) 
 
   const conMetodos = !esBono && form.modalidad === "metodos";
   const conVariantes = !esBono && form.modalidad === "variante";
-  const metodosElegidos = METODOS_TALLER.filter((m) => form.metodos[m.id]);
+  // Con precio por tipo o tamaño solo se ofrecen torno y a mano (pueden ir los dos, uno o
+  // ninguno: sin ninguno, `metodos: []` y el cliente solo elige el tipo)
+  const metodosElegidos = (conVariantes ? METODOS_TALLER.slice(0, 2) : METODOS_TALLER).filter(
+    (m) => form.metodos[m.id]
+  );
 
   let precios = null;
   if (conMetodos) {
@@ -332,6 +389,9 @@ export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) 
           })),
         }
       : null,
+    // Suplementos (con cualquier forma de precio; no en bonos ni monográficos): su extra
+    // se suma al precio por persona
+    suplementos: !esBono && !form.monografico ? suplementosDesdeFormulario(form.suplementos) : null,
     // Extra por método (solo con precio por tipo o tamaño): se suma al precio de la opción
     extrasMetodo: conVariantes
       ? Object.fromEntries(

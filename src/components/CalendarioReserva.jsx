@@ -4,7 +4,8 @@
 //   "disponible" → se puede elegir
 //   "bloqueado"  → cerrado desde el panel (con su motivo)
 //   "solo-grupo" → solo con un mínimo de personas (`minimo`); se puede elegir
-//   "completo"   → todos sus turnos tienen las plazas ocupadas (aforo o cupo): no se puede elegir
+//   "completo"   → todos sus turnos tienen las plazas ocupadas (aforo o cupo): se puede elegir
+//                  para ver sus turnos, que salen como completos y no se pueden elegir
 //   "sin-taller" → ese día no se imparte
 //   "sin-hueco"  → no vale para esta reserva (sin plazas, fuera de plazo…): al cambiar una
 //                  reserva, el taller puede darse ese día y aun así no se puede elegir
@@ -35,7 +36,7 @@ const ESTILOS = {
   bloqueado: "bg-red-50 border border-red-200 text-red-400 line-through cursor-not-allowed",
   "solo-grupo":
     "bg-sky-50 border border-sky-300 text-sky-800 font-semibold hover:bg-sky-100 cursor-pointer",
-  completo: "bg-violet-100 border border-violet-300 text-violet-700 font-semibold cursor-not-allowed",
+  completo: "bg-violet-100 border border-violet-300 text-violet-700 font-semibold hover:bg-violet-200 cursor-pointer",
   "sin-taller": "bg-crema text-gray-300 cursor-not-allowed",
   "sin-hueco": "bg-crema text-gray-300 cursor-not-allowed",
   fuera: "text-gray-300 cursor-not-allowed",
@@ -129,7 +130,7 @@ export default function CalendarioReserva({
           if (estado === "completo") hayCompleto = true;
           if (estado === "sin-hueco") haySinHueco = true;
           const seleccionado = iso === value;
-          const elegible = !fuera && (estado === "disponible" || estado === "solo-grupo");
+          const elegible = !fuera && (estado === "disponible" || estado === "solo-grupo" || estado === "completo");
 
           const clases = seleccionado
             ? "bg-terracota border border-terracota text-white font-bold ring-2 ring-terracota-suave"

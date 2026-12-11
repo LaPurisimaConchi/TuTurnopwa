@@ -275,9 +275,10 @@ const ConfirmacionPago = () => {
                 <strong>Clase regalo:</strong> {tarjeta.clase || "Tarjeta regalo"}
               </p>
 
-              {tarjeta.subtipo ? (
+              {tarjeta.subtipo || tarjeta.nombreSuplementos ? (
                 <p style={styles.label}>
-                  <strong>Opción:</strong> {tarjeta.subtipo}
+                  <strong>Opción:</strong>{" "}
+                  {[tarjeta.subtipo, tarjeta.nombreSuplementos].filter(Boolean).join(" · ")}
                 </p>
               ) : null}
 

@@ -171,11 +171,16 @@ export function useContextoReserva() {
   }, []);
 
   // ¿Se ha llenado el turno (sumando los que se solapan, con su cupo si lo hay)?
+  // Con `conTorno` también cuenta como lleno si no quedan tornos (tope `maxTorno`),
+  // como hace el servidor al reservar con torno.
   const completo = useCallback(
-    (fecha, turno) => {
+    (fecha, turno, { conTorno = false } = {}) => {
       if (!franjas || !fecha || !turno) return false;
       const tope = aforoDeFranja(franjas.aforoTotal, franjas.cupos?.[fecha], turno);
-      return sumarSolapadas(franjas.franjas?.[fecha], turno).total >= tope;
+      const ocupadas = sumarSolapadas(franjas.franjas?.[fecha], turno);
+      if (ocupadas.total >= tope) return true;
+      const maxTorno = Number(franjas.maxTorno);
+      return conTorno && Number.isFinite(maxTorno) && ocupadas.torno >= maxTorno;
     },
     [franjas]
   );

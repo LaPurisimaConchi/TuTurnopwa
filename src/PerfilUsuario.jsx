@@ -17,6 +17,7 @@ import { BotonPlantilla, usePlantillasTarjetaRegalo } from "./components/Descarg
 
 import { fechaDMA, fechaHoraLegible } from "./utils/formatoFecha";
 import { preguntar } from "./utils/avisos";
+import { partesSuplementos } from "./catalogoBase";
 function obtenerFechaReserva(reserva) {
   if (!reserva) return null;
 
@@ -349,6 +350,25 @@ function detalleDeReserva(reserva) {
   return [...new Set(partes)].join(" · ");
 }
 
+// Suplementos de la reserva, uno por etiqueta (título en suave, elección en negrita)
+function SuplementosReserva({ reserva }) {
+  const partes = partesSuplementos(reserva?.nombreSuplementos);
+  if (!partes.length) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Suplementos">
+      {partes.map((s, i) => (
+        <span
+          key={i}
+          className="inline-flex items-baseline gap-1 rounded-full border border-linea bg-white px-2.5 py-1 text-xs font-semibold text-tinta"
+        >
+          {s.titulo && <span className="font-medium text-tinta-suave">{s.titulo}</span>}
+          <span>{s.valor}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 // Una reserva en las listas: fecha destacada, taller y turno
 function FilaReserva({ reserva, historial = false, config }) {
   const cancelada = esReservaCancelada(reserva);
@@ -364,6 +384,7 @@ function FilaReserva({ reserva, historial = false, config }) {
           {detalleDeReserva(reserva) && (
             <p className="text-sm text-tinta-suave">{detalleDeReserva(reserva)}</p>
           )}
+          <SuplementosReserva reserva={reserva} />
         </div>
         {/* En el historial ya lo dice el aviso de cancelación de debajo */}
         {cancelada && !historial && <Chip tono="rojo">Cancelada</Chip>}
@@ -388,6 +409,7 @@ function ReservaDestacada({ reserva, config }) {
         {reserva.ubicacion ? ` · ${reserva.ubicacion}` : ""}
       </p>
       {detalleDeReserva(reserva) && <p className="text-sm">{detalleDeReserva(reserva)}</p>}
+      <SuplementosReserva reserva={reserva} />
       <AvisoReprogramacion reserva={reserva} />
       <AvisoCancelacion reserva={reserva} />
       <BotonReprogramar reserva={reserva} config={config} />

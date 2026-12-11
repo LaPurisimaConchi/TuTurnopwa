@@ -114,6 +114,7 @@ const AdminDetalleClaseNuevo = lazy(() => import("./AdminDetalleClaseNuevo"));
 import RutaAdmin from "./RutaAdmin";
 const AdminTarjetasRegalo = lazy(() => import("./AdminTarjetasRegalo"));
 const AdminReservasGrupos = lazy(() => import("./AdminReservasGrupos"));
+const AdminDetalleGrupo = lazy(() => import("./AdminDetalleGrupo"));
 const AdminDetalleTarjetaRegaloNuevo = lazy(() => import("./AdminDetalleTarjetaRegaloNuevo"));
 const AdminBloqueosFechas = lazy(() => import("./AdminBloqueosFechas"));
 const AdminBonosNuevo = lazy(() => import("./AdminBonosNuevo"));
@@ -302,6 +303,14 @@ function App() {
             element={
               <RutaAdmin>
                 <AdminReservasGrupos />
+              </RutaAdmin>
+            }
+          />
+          <Route
+            path="/admin-detalle-grupo"
+            element={
+              <RutaAdmin>
+                <AdminDetalleGrupo />
               </RutaAdmin>
             }
           />

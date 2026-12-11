@@ -13,6 +13,17 @@ import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import { importeIngresado } from "./utils/ventaAdmin";
 import { euros } from "./utils/formatoPrecio";
+import EtiquetasSuplementos from "./components/EtiquetasSuplementos";
+
+// Los grupos guardan en `clase` «Taller — Método — suplementos»: los
+// suplementos ya salen como etiquetas, así que se quitan del título.
+function tituloSinSuplementos(r) {
+  if (!r.nombreSuplementos) return r.clase;
+  return String(r.clase || "")
+    .split(" — ")
+    .filter((p) => p && p !== r.nombreSuplementos)
+    .join(" — ");
+}
 
 
 
@@ -215,6 +226,7 @@ datos.push({
     `${claseKey}-${fechaFinal}-${turnoKey}-${metodoKey}-${Math.random()}`,
   claseId: reserva.claseId || claseKey || "",
   clase: reserva.clase || claseKey || "Clase",
+  nombreSuplementos: reserva.nombreSuplementos || "",
   fecha: fechaFinal,
   turno: reserva.turno || turnoKey || "—",
   metodo: reserva.metodo || reserva.modalidad || reserva.tipoClase || metodoKey || "—",
@@ -347,9 +359,11 @@ if (!esGrupoConfirmado && !esGrupoIndividualEnProceso) return;
 
             datos.push({
   id: grupo.orderId || grupoSnap.key || `grupo-${Math.random()}`,
+  grupoId: grupoSnap.key,
   claseId: grupo.claseId || "reserva-grupo",
   clase: grupo.clase || "Reserva de grupo",
   nombreGrupo: grupo.nombreGrupo || "",
+  nombreSuplementos: grupo.nombreSuplementos || "",
   fecha: fechaFinal,
   turno: grupo.turno || "—",
   metodo: "grupo",
@@ -641,9 +655,13 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
     return estilo;
   };
 
-  // Enlaces de cada reserva: su ficha (o la lista de grupos del día) y WhatsApp
+  // Enlaces de cada reserva: su ficha (la del grupo, si es un grupo) y WhatsApp
   const rutaDetalleReserva = (r) => {
-    if (r.esGrupo) return `/admin-reservas-grupos?fecha=${r.fecha}`;
+    if (r.esGrupo) {
+      return r.grupoId
+        ? `/admin-detalle-grupo?id=${encodeURIComponent(r.grupoId)}`
+        : `/admin-reservas-grupos?fecha=${r.fecha}`;
+    }
     return r.orderId ? `/admin-detalle-reserva?id=${r.orderId}` : `/admin-reservas-nuevo?fecha=${r.fecha}`;
   };
 
@@ -693,7 +711,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
             style={{ ...styles.reservaFila, ...(enProceso ? styles.reservaFilaGrupoEnProceso : {}) }}
           >
             <div style={styles.reservaCabecera}>
-              <p style={styles.reservaClase}>{r.clase}</p>
+              <p style={styles.reservaClase}>{tituloSinSuplementos(r)}</p>
               <span style={styles.pagoPrecio}>{euros(r.precioTotal || 0)}</span>
             </div>
 
@@ -710,6 +728,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
               {r.turno}
               {r.metodo && r.metodo !== "—" ? ` · ${r.metodo}` : ""} · {r.plazas} plaza{r.plazas !== 1 ? "s" : ""}
             </p>
+            <EtiquetasSuplementos texto={r.nombreSuplementos} style={{ marginBottom: 4 }} />
             {(r.nombre || r.telefono) && (
               <p style={styles.reservaContacto}>
                 {r.nombre || "Sin nombre"}

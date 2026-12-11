@@ -12,11 +12,32 @@ import { asegurarCodigo, formatearCodigo } from "./_codigosReserva.js";
 import { horasAntelacionDe } from "../src/utils/cambioFecha.js";
 import { normalizarConfigEspacio } from "../src/utils/configEspacio.js";
 import { listarPlantillas, PLANTILLAS_POR_DEFECTO } from "../src/utils/plantillasTarjetaRegalo.js";
+import { partesSuplementos } from "../src/catalogoBase.js";
 
 export const REMITENTE_POR_DEFECTO = "La Purísima Conchi <onboarding@resend.dev>";
 
 export const COLOR_MARCA = "#c2410c";
 export const EMAIL_ESTUDIO = "lapurisimaconchioficial@gmail.com";
+
+// Una fila de los correos puede llevar texto o una lista de suplementos
+// ([{ titulo, valor }], de partesSuplementos): cada suplemento en su línea,
+// con el título en gris, como en el perfil y el panel.
+const filaConValor = ([, valor]) => (Array.isArray(valor) ? valor.length > 0 : Boolean(valor));
+function celdaHtml(valor) {
+  if (!Array.isArray(valor)) return escapar(valor);
+  const lineas = valor
+    .map((s) =>
+      s.titulo
+        ? `<span style="color:#7a736a;font-weight:normal;">${escapar(s.titulo)}:</span> ${escapar(s.valor)}`
+        : escapar(s.valor)
+    )
+    .join("<br>");
+  return `<div style="line-height:1.7;">${lineas}</div>`;
+}
+function celdaTexto(valor) {
+  if (!Array.isArray(valor)) return valor;
+  return valor.map((s) => (s.titulo ? `${s.titulo}: ${s.valor}` : s.valor)).join(" · ");
+}
 
 export function urlBase() {
   const manual = String(process.env.CORREO_URL_BASE || "").trim();
@@ -118,7 +139,8 @@ function contenidoPorTipo(tipo, datos) {
       intro: "hemos recibido la compra de tu tarjeta regalo. Estos son los datos:",
       filas: [
         ["Código de la tarjeta", datos.codigo],
-        ["Regalo", datos.clase + (datos.subtipo ? ` · ${datos.subtipo}` : "")],
+        ["Regalo", [datos.clase, datos.subtipo].filter(Boolean).join(" · ")],
+        ["Suplementos", partesSuplementos(datos.nombreSuplementos)],
         ["Plazas", String(plazas)],
         ["Válida hasta", datos.fechaCaducidad ? formatearFecha(datos.fechaCaducidad) : ""],
         ["Para", datos.nombreDestinatario],
@@ -139,6 +161,7 @@ function contenidoPorTipo(tipo, datos) {
     intro: "hemos recibido tu reserva en La Purísima Conchi. Estos son los datos:",
     filas: [
       ["Taller", taller + (detalle ? ` · ${detalle}` : "")],
+      ["Suplementos", partesSuplementos(datos.nombreSuplementos)],
       ...(Array.isArray(datos.fechasEdicion) && datos.fechasEdicion.length > 1
         ? datos.fechasEdicion.map((d, i) => [
             `Sesión ${i + 1}`,
@@ -190,7 +213,7 @@ async function codigoDeLaCompra({ tipo, reserva, orderId, uid }) {
 export function construirCorreo({ tipo = "reserva", datos, nombre }) {
   const horasAntelacion = Number.isFinite(Number(datos.horasAntelacion)) ? Number(datos.horasAntelacion) : 24;
   const { asunto, titulo, intro, filas: todas, nota, enlace } = contenidoPorTipo(tipo, datos);
-  const filas = todas.filter(([, valor]) => valor);
+  const filas = todas.filter(filaConValor);
 
   const saludo = nombre ? `Hola ${nombre.split(" ")[0]},` : "Hola,";
 
@@ -224,7 +247,7 @@ export function construirCorreo({ tipo = "reserva", datos, nombre }) {
           ${filas
             .map(
               ([etiqueta, valor]) =>
-                `<tr><td style="padding:8px 0;border-bottom:1px solid #eee;color:#7a736a;width:38%;">${escapar(etiqueta)}</td><td style="padding:8px 0;border-bottom:1px solid #eee;font-weight:bold;">${escapar(valor)}</td></tr>`
+                `<tr><td style="padding:8px 0;border-bottom:1px solid #eee;color:#7a736a;width:38%;">${escapar(etiqueta)}</td><td style="padding:8px 0;border-bottom:1px solid #eee;font-weight:bold;">${celdaHtml(valor)}</td></tr>`
             )
             .join("")}
         </table>
@@ -249,7 +272,7 @@ export function construirCorreo({ tipo = "reserva", datos, nombre }) {
     "",
     `${saludo} ${intro}`,
     "",
-    ...filas.map(([etiqueta, valor]) => `${etiqueta}: ${valor}`),
+    ...filas.map(([etiqueta, valor]) => `${etiqueta}: ${celdaTexto(valor)}`),
     ...(nota ? ["", nota] : []),
     ...(datos.pdfs || []).map((pdf) => `\nDescargar PDF (${pdf.nombre}): ${pdf.url}`),
     "",
@@ -394,10 +417,11 @@ export function construirCorreoCancelacion({ datos, nombre, motivo, codigo, hast
 
   const filas = [
     ["Taller", datos.clase || ""],
+    ["Suplementos", partesSuplementos(datos.nombreSuplementos)],
     ["Fecha cancelada", datos.fecha ? formatearFecha(datos.fecha) : ""],
     ["Turno", datos.turno || ""],
     ["Plazas", datos.plazas ? String(datos.plazas) : ""],
-  ].filter(([, valor]) => valor);
+  ].filter(filaConValor);
 
   const codigoTexto = formatearCodigo(codigo);
   const limite = hasta ? formatearFecha(hasta).replace(/^\S+,\s*/, "") : "";
@@ -435,7 +459,7 @@ export function construirCorreoCancelacion({ datos, nombre, motivo, codigo, hast
           ${filas
             .map(
               ([etiqueta, valor]) =>
-                `<tr><td style="padding:8px 0;border-bottom:1px solid #eee;color:#7a736a;width:38%;">${escapar(etiqueta)}</td><td style="padding:8px 0;border-bottom:1px solid #eee;font-weight:bold;">${escapar(valor)}</td></tr>`
+                `<tr><td style="padding:8px 0;border-bottom:1px solid #eee;color:#7a736a;width:38%;">${escapar(etiqueta)}</td><td style="padding:8px 0;border-bottom:1px solid #eee;font-weight:bold;">${celdaHtml(valor)}</td></tr>`
             )
             .join("")}
         </table>
@@ -464,7 +488,7 @@ export function construirCorreoCancelacion({ datos, nombre, motivo, codigo, hast
     "",
     `${saludo} ${intro}`,
     "",
-    ...filas.map(([etiqueta, valor]) => `${etiqueta}: ${valor}`),
+    ...filas.map(([etiqueta, valor]) => `${etiqueta}: ${celdaTexto(valor)}`),
     ...(motivo ? ["", `Motivo de la cancelación: ${motivo}`] : []),
     ...(conReprogramacion ? ["", `Tu código de reserva: ${codigoTexto}`, nota.trim()] : []),
     "",
@@ -554,8 +578,9 @@ export function construirCorreoTarjetaCancelada({ tarjeta, nombre }) {
   const filas = [
     ["Código de la tarjeta", tarjeta.codigo || ""],
     ["Regalo", [tarjeta.clase, tarjeta.subtipo].filter(Boolean).join(" · ")],
+    ["Suplementos", partesSuplementos(tarjeta.nombreSuplementos)],
     ["Para", tarjeta.nombreDestinatario || ""],
-  ].filter(([, valor]) => valor);
+  ].filter(filaConValor);
 
   const base = urlBase();
   const logo = base
@@ -574,7 +599,7 @@ export function construirCorreoTarjetaCancelada({ tarjeta, nombre }) {
           ${filas
             .map(
               ([etiqueta, valor]) =>
-                `<tr><td style="padding:8px 0;border-bottom:1px solid #eee;color:#7a736a;width:38%;">${escapar(etiqueta)}</td><td style="padding:8px 0;border-bottom:1px solid #eee;font-weight:bold;">${escapar(valor)}</td></tr>`
+                `<tr><td style="padding:8px 0;border-bottom:1px solid #eee;color:#7a736a;width:38%;">${escapar(etiqueta)}</td><td style="padding:8px 0;border-bottom:1px solid #eee;font-weight:bold;">${celdaHtml(valor)}</td></tr>`
             )
             .join("")}
         </table>
@@ -593,7 +618,7 @@ export function construirCorreoTarjetaCancelada({ tarjeta, nombre }) {
     "",
     `${saludo} ${intro}`,
     "",
-    ...filas.map(([etiqueta, valor]) => `${etiqueta}: ${valor}`),
+    ...filas.map(([etiqueta, valor]) => `${etiqueta}: ${celdaTexto(valor)}`),
     "",
     nota,
     "",

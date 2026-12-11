@@ -137,6 +137,8 @@ export default function UsarBono() {
   // Plazas libres del turno elegido
   const modalidad = bono?.modalidad || clase?.modalidad || "";
   const esTorno = /torno/i.test(modalidad);
+  // Un turno sin tornos libres también está completo para quien reserva con torno
+  const completoAqui = (f, t) => completo(f, t, { conTorno: esTorno });
   const plazasQuedan = plazasLibresFranja(
     ocupadas,
     {
@@ -303,7 +305,7 @@ export default function UsarBono() {
                     setTurno("");
                   }}
                   estadoDia={(iso) =>
-                    estadoDiaTaller({ clase: claseTurnos, fecha: iso, fechasBloqueadas, fechasHabilitadas, permiteAbrir: true, sinNumeroMinimo: true, diasAbiertos, completo })
+                    estadoDiaTaller({ clase: claseTurnos, fecha: iso, fechasBloqueadas, fechasHabilitadas, permiteAbrir: true, sinNumeroMinimo: true, diasAbiertos, completo: completoAqui })
                   }
                   cargando={!contextoCargado}
                   fechaBloqueada={fechaBloqueada}
@@ -328,7 +330,7 @@ export default function UsarBono() {
                 onChange={setTurno}
                 turnos={turnosDisponibles}
                 turnosMinimo={turnosMinimo}
-                turnosCompletos={turnosDisponibles.filter((t) => completo(fechaSesion, t))}
+                turnosCompletos={turnosDisponibles.filter((t) => completoAqui(fechaSesion, t))}
                 deshabilitado={!fechaSesion || diaNoDisponible || !!fechaBloqueada}
                 placeholder={!fechaSesion ? "-- Primero selecciona el día --" : "-- Elige turno --"}
               />

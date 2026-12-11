@@ -19,6 +19,7 @@ import { calcularDiasAbiertos } from "./utils/diasAbiertos";
 import { turnosExtraDesde } from "./utils/turnosExtra";
 import { conTurnosExtra } from "./utils/turnosFecha";
 import { estadoDiaTaller } from "./utils/turnosTaller";
+import { partesSuplementos } from "./catalogoBase";
 const AdminDetalleReservaNuevo = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -1069,6 +1070,8 @@ useEffect(() => {
   );
 
   const plazasReserva = Number(reserva.plazas || 1);
+  // Suplementos tal como se compraron (texto guardado en la reserva), uno por etiqueta
+  const lineasSuplementos = partesSuplementos(reserva.nombreSuplementos);
   const faltaSitio =
     !!nuevaFecha &&
     !fechaBloqueadaReprogramacion &&
@@ -1130,10 +1133,29 @@ useEffect(() => {
               {mostrarMetodo ? ` · ${reserva.metodo}` : ""}
             </span>
           </div>
+          {reserva.nombreTipoPieza && (
+            <div style={styles.resumenBloque}>
+              <span style={styles.resumenEtiqueta}>Opción</span>
+              <span style={styles.resumenValor}>{reserva.nombreTipoPieza}</span>
+            </div>
+          )}
           <div style={styles.resumenBloque}>
             <span style={styles.resumenEtiqueta}>Total</span>
             <span style={styles.resumenValor}>{reserva.precioTotal} €</span>
           </div>
+          {lineasSuplementos.length > 0 && (
+            <div style={{ ...styles.resumenBloque, gridColumn: "1 / -1" }}>
+              <span style={styles.resumenEtiqueta}>Suplementos</span>
+              <div style={styles.suplementosLista}>
+                {lineasSuplementos.map((s, i) => (
+                  <span key={i} style={styles.suplemento}>
+                    {s.titulo && <span style={styles.suplementoTitulo}>{s.titulo}</span>}
+                    <span>{s.valor}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {reserva.sobreaforo && (
@@ -1604,6 +1626,20 @@ const styles = {
   resumenBloque: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
   resumenEtiqueta: { fontSize: "0.75rem", fontWeight: 700, color: "#9a8a6a", textTransform: "uppercase" },
   resumenValor: { fontSize: "1.02rem", fontWeight: 700, color: "#3f3128" },
+  suplementosLista: { display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 },
+  suplemento: {
+    display: "inline-flex",
+    alignItems: "baseline",
+    gap: 6,
+    padding: "6px 12px",
+    borderRadius: 999,
+    backgroundColor: "#fff",
+    border: "1px solid #eadfd2",
+    fontSize: "0.95rem",
+    fontWeight: 700,
+    color: "#3f3128",
+  },
+  suplementoTitulo: { fontWeight: 600, color: "#9a8a6a" },
 
   // Avisos
   aviso: { marginTop: 12, padding: "10px 14px", borderRadius: 12, fontSize: "0.92rem", lineHeight: 1.4 },

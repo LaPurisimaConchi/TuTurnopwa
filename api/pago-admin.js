@@ -75,6 +75,7 @@ async function saveReservationToProfile(reservation, uid, orderId, paidAt) {
       // La opción elegida (variante de la ficha: «tumba», «mediana»…) y su nombre
       tipoPieza: reservation.tipoPieza || "",
       nombreTipoPieza: reservation.nombreTipoPieza || "",
+      nombreSuplementos: reservation.nombreSuplementos || "",
     });
   }
 }
@@ -145,6 +146,10 @@ async function confirmGiftCard(orderId, pedido, paidAt) {
     clase: pedido.clase || "Tarjeta regalo",
     claseId: pedido.claseId || "",
     subtipo: pedido.subtipo || "",
+    tipoPieza: pedido.tipoPieza || "",
+    metodo: pedido.metodo || "",
+    // Suplementos que paga la tarjeta: al canjearla pasan a la reserva
+    ...(pedido.suplementos ? { suplementos: pedido.suplementos, nombreSuplementos: pedido.nombreSuplementos || "" } : {}),
     precioTotal: Number(pedido.precioTotal || 0),
     precioOriginal: Number(pedido.precioOriginal || 0),
     plazas: Number(pedido.plazas || 1),

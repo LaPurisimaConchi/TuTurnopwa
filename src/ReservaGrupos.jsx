@@ -13,6 +13,9 @@ import {
   MAX_PERSONAS_GRUPO,
   metodosDelTaller,
   minPersonasHabilitar,
+  resolverSuplementos,
+  suplementosDeParametro,
+  suplementosIniciales,
   variantesDelTaller,
 } from "./catalogoTalleres";
 import { estadoDiaTaller, useClaseConTurnosExtra, useContextoReserva, useDiaDeReserva } from "./utils/turnosTaller";
@@ -205,11 +208,21 @@ export default function ReservaGrupos() {
     return metodosDelTaller(taller).find((m) => m.id === metodoId) || null;
   }, [taller, opciones.clave, opcion, metodoId]);
 
-  const precioUnitario = !taller
+  // Suplementos elegidos en la ficha (?suplementos=); los que falten, como al abrirla
+  const suplementos = useMemo(() => {
+    if (!taller) return resolverSuplementos({}, {});
+    const deUrl = suplementosDeParametro(new URLSearchParams(location.search).get("suplementos"));
+    const elegidos = resolverSuplementos(taller, { ...suplementosIniciales(taller), ...deUrl });
+    return elegidos.valido ? elegidos : resolverSuplementos(taller, suplementosIniciales(taller));
+  }, [taller, location.search]);
+
+  const precioBaseGrupo = !taller
     ? 0
     : opciones.lista.length
     ? (opcion?.precio || 0) + (opciones.clave === "variante" ? metodo?.extra || 0 : 0)
     : Number(taller.precio) || taller.precioDesde || 0;
+  // Los suplementos suman al precio por persona (como precioGrupoPorPersona en el servidor)
+  const precioUnitario = precioBaseGrupo > 0 ? precioBaseGrupo + suplementos.extra : 0;
 
   const personasNum = Number(personas) || 0;
   const precioTotal = precioUnitario * personasNum;
@@ -217,8 +230,8 @@ export default function ReservaGrupos() {
     ? opcion
       ? `${taller.nombre} — ${opcion.nombre}${
           metodo && metodo !== opcion ? ` — ${metodo.nombre}` : ""
-        }`
-      : taller.nombre
+        }${suplementos.texto ? ` — ${suplementos.texto}` : ""}`
+      : `${taller.nombre}${suplementos.texto ? ` — ${suplementos.texto}` : ""}`
     : "";
 
   // Los grupos reservan en el horario del taller: sus turnos del día o, en un día sin
@@ -393,6 +406,9 @@ export default function ReservaGrupos() {
         // Variante o método elegido: con él calcula el servidor el precio (api/_pedidoServidor.js)
         opcionTaller: opcion?.id || "",
         metodoTaller: metodo?.id || "",
+        ...(Object.keys(suplementos.elegidos).length
+          ? { suplementosTaller: suplementos.elegidos, nombreSuplementos: suplementos.texto }
+          : {}),
         tipo: "grupo",
         fecha,
         turno: horario,
@@ -510,7 +526,7 @@ export default function ReservaGrupos() {
               </p>
             )}
 
-            {taller && (opcion || metodo) && (
+            {taller && (opcion || metodo || suplementos.texto) && (
               <div className="rounded-lg border border-linea bg-crema px-3 py-2 text-sm text-tinta space-y-1">
                 {opcion && opciones.clave === "variante" && (
                   <p>
@@ -522,6 +538,12 @@ export default function ReservaGrupos() {
                     <strong>Método:</strong> {metodo.nombre}
                     {opciones.clave === "metodo" && metodo.precio > 0 ? ` — ${euros(metodo.precio)}` : ""}
                     {opciones.clave === "variante" && metodo.extra > 0 ? ` (+${euros(metodo.extra)})` : ""}
+                  </p>
+                )}
+                {suplementos.texto && (
+                  <p>
+                    <strong>Suplementos:</strong> {suplementos.texto}
+                    {suplementos.extra > 0 ? ` (+${euros(suplementos.extra)})` : ""}
                   </p>
                 )}
               </div>
@@ -659,6 +681,11 @@ export default function ReservaGrupos() {
               {metodo && (
                 <p>
                   <strong>Método elegido:</strong> {metodo.nombre}
+                </p>
+              )}
+              {suplementos.texto && (
+                <p>
+                  <strong>Suplementos:</strong> {suplementos.texto}
                 </p>
               )}
               <p>
