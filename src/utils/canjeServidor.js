@@ -77,8 +77,12 @@ export function reprogramarSesionBono({ bonoId, reservaId, fecha, turno }) {
 // Mensaje para enseñar si el canje falla
 export function mensajeErrorCanje(error) {
   if (error?.codigo === "tarjeta_usada") return MENSAJE_TARJETA_USADA;
-  if (error?.codigo === "franja_llena" || error?.codigo === "torno_lleno") {
-    return "Esa franja se acaba de llenar. Elige otro turno u otro día.";
+  // El servidor explica qué falta (plazas o tornos); sin texto, uno según el código
+  if (error?.codigo === "torno_lleno") {
+    return error.message || "Se acaban de ocupar los últimos tornos de ese turno. Elige otro turno u otro día.";
+  }
+  if (error?.codigo === "franja_llena") {
+    return error.message || "Esa franja se acaba de llenar. Elige otro turno u otro día.";
   }
   return error?.message || "No se pudo confirmar la reserva con la tarjeta regalo.";
 }

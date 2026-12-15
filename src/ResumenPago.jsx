@@ -208,6 +208,11 @@ export default function ResumenPago() {
         navigate("/pago/exito", { state: { desdeTarjeta: true, orderId: orderIdFromState } });
       } catch (error) {
         console.error("Error al confirmar la reserva con tarjeta regalo:", error);
+        // Sin sitio en el turno: el mismo aviso que al pagar, con «Elegir otro turno»
+        if (error?.codigo === "torno_lleno" || error?.codigo === "franja_llena") {
+          setSinSitio(mensajeErrorCanje(error));
+          return;
+        }
         alert(mensajeErrorCanje(error));
       } finally {
         setCargando(false);
