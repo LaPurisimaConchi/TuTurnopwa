@@ -9,7 +9,8 @@
 //   "sin-taller" → ese día no se imparte
 //   "sin-hueco"  → no vale para esta reserva (sin plazas, fuera de plazo…): al cambiar una
 //                  reserva, el taller puede darse ese día y aun así no se puede elegir
-// Los días pasados y los que quedan fuera del rango no se pueden elegir.
+// Los días pasados y los que quedan fuera del rango no se pueden elegir. Con `elegirTodo`
+// (reprogramar desde el panel) se puede elegir cualquier otro día, con su color.
 import { useMemo, useState } from "react";
 
 const DIAS_SEMANA = ["L", "M", "X", "J", "V", "S", "D"];
@@ -49,6 +50,7 @@ export default function CalendarioReserva({
   cargando = false,
   desde = "", // primer día que se puede elegir (si es posterior a hoy)
   hasta = "", // último día que se puede elegir (si es anterior al límite general)
+  elegirTodo = false, // panel: también los días cerrados, sin taller o sin hueco
 }) {
   const hoy = useMemo(hoyISO, []);
   const limiteGeneral = useMemo(maxISO, []);
@@ -130,11 +132,15 @@ export default function CalendarioReserva({
           if (estado === "completo") hayCompleto = true;
           if (estado === "sin-hueco") haySinHueco = true;
           const seleccionado = iso === value;
-          const elegible = !fuera && (estado === "disponible" || estado === "solo-grupo" || estado === "completo");
+          const elegible =
+            !fuera && (elegirTodo || estado === "disponible" || estado === "solo-grupo" || estado === "completo");
 
+          const estilo = ESTILOS[fuera ? "fuera" : estado] || ESTILOS.disponible;
           const clases = seleccionado
             ? "bg-terracota border border-terracota text-white font-bold ring-2 ring-terracota-suave"
-            : ESTILOS[fuera ? "fuera" : estado];
+            : elegible
+            ? `${estilo.replace("cursor-not-allowed", "")} cursor-pointer hover:opacity-80`
+            : estilo;
 
           const descripcion = fuera
             ? ""
