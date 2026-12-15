@@ -189,11 +189,23 @@ export default function CambiarFechaReserva() {
       ),
     [datos]
   );
+  // Días con todos sus turnos llenos (o sin tornos): en violeta, se abren pero no se eligen
+  const diasCompletos = useMemo(
+    () =>
+      new Set(
+        datos?.opciones
+          .filter((o) => !o.turnos?.length && !o.turnosMinimo?.length && o.completos?.length)
+          .map((o) => o.fecha) || []
+      ),
+    [datos]
+  );
   const estadoDia = (iso) =>
     diasConPlaza.has(iso)
       ? { estado: "disponible" }
       : diasMinimo.has(iso)
       ? { estado: "solo-grupo", minimo: diasMinimo.get(iso) }
+      : diasCompletos.has(iso)
+      ? { estado: "completo" }
       : { estado: "sin-hueco" };
 
   const opcionDelDia = useMemo(() => datos?.opciones.find((o) => o.fecha === fecha), [datos, fecha]);
@@ -201,6 +213,10 @@ export default function CambiarFechaReserva() {
   // Turnos del día que solo se abren con un mínimo de personas (azules): se enseñan, pero
   // esta reserva no llega y no se pueden elegir
   const turnosMinimo = useMemo(() => opcionDelDia?.turnosMinimo || [], [opcionDelDia]);
+  // Turnos sin sitio para esta reserva: se ven, pero no se pueden elegir
+  const completosDelDia = useMemo(() => opcionDelDia?.completos || [], [opcionDelDia]);
+  const nombresCompletos = completosDelDia.map((c) => c.turno);
+  const sinTornoDelDia = completosDelDia.filter((c) => c.sinTorno).map((c) => c.turno);
   const minimoDia = opcionDelDia?.minimo || 0;
   const turnoCerrado = !!turno && turnosMinimo.includes(turno);
 
@@ -592,7 +608,7 @@ export default function CambiarFechaReserva() {
                     <Tarjeta>
                       <h2 className="font-bold text-tinta mb-1">Elige la nueva fecha</h2>
                       <p className="text-xs text-tinta-suave mb-3">
-                        Los días con color tienen plazas para tu reserva. El resto aparece en gris.
+                        Los días en amarillo tienen plazas para tu reserva y los violetas están completos (puedes abrirlos para ver por qué). El resto aparece en gris.
                       </p>
                       <CalendarioReserva
                         key={datos.reserva.codigo}
@@ -601,33 +617,55 @@ export default function CambiarFechaReserva() {
                         estadoDia={estadoDia}
                       />
 
-                      {(turnosDelDia.length > 0 || turnosMinimo.length > 0) && (
+                      {(turnosDelDia.length > 0 || turnosMinimo.length > 0 || completosDelDia.length > 0) && (
                         <fieldset className="mt-4">
                           <legend className="text-sm font-medium text-tinta mb-2">
                             Turno del {formatearFecha(fecha).toLowerCase()}
                           </legend>
                           <div className="flex flex-wrap gap-2">
-                            {[...turnosDelDia.map((t) => t.turno), ...turnosMinimo].sort().map((nombre) => (
-                              <button
-                                key={nombre}
-                                type="button"
-                                onClick={() => {
-                                  setTurno(nombre);
-                                  setConfirmando(false);
-                                }}
-                                aria-pressed={turno === nombre}
-                                className={`min-h-[48px] px-4 rounded-xl border text-sm font-semibold ${
-                                  turno === nombre
-                                    ? "bg-terracota text-white border-terracota"
-                                    : turnosMinimo.includes(nombre)
-                                    ? "bg-sky-50 text-sky-800 border-sky-300 hover:bg-sky-100"
-                                    : "bg-mostaza-suave text-tinta border-mostaza hover:bg-mostaza/40"
-                                }`}
-                              >
-                                {nombre}
-                              </button>
-                            ))}
+                            {[...turnosDelDia.map((t) => t.turno), ...turnosMinimo, ...nombresCompletos]
+                              .sort()
+                              .map((nombre) => (
+                                <button
+                                  key={nombre}
+                                  type="button"
+                                  disabled={nombresCompletos.includes(nombre)}
+                                  title={
+                                    sinTornoDelDia.includes(nombre)
+                                      ? "No quedan tornos libres en este turno"
+                                      : nombresCompletos.includes(nombre)
+                                      ? "Completo: no quedan plazas"
+                                      : undefined
+                                  }
+                                  onClick={() => {
+                                    setTurno(nombre);
+                                    setConfirmando(false);
+                                  }}
+                                  aria-pressed={turno === nombre}
+                                  className={`min-h-[48px] px-4 rounded-xl border text-sm font-semibold ${
+                                    turno === nombre
+                                      ? "bg-terracota text-white border-terracota"
+                                      : nombresCompletos.includes(nombre)
+                                      ? "bg-violet-100 border-violet-300 text-violet-700 cursor-not-allowed"
+                                      : turnosMinimo.includes(nombre)
+                                      ? "bg-sky-50 text-sky-800 border-sky-300 hover:bg-sky-100"
+                                      : "bg-mostaza-suave text-tinta border-mostaza hover:bg-mostaza/40"
+                                  }`}
+                                >
+                                  {nombre}
+                                  {nombresCompletos.includes(nombre) && (
+                                    <span className="block text-xs font-medium">
+                                      {sinTornoDelDia.includes(nombre) ? "Sin tornos" : "Completo"}
+                                    </span>
+                                  )}
+                                </button>
+                              ))}
                           </div>
+                          {sinTornoDelDia.length > 0 && (
+                            <p className="mt-2 text-xs text-violet-700 font-medium">
+                              Los turnos marcados «Sin tornos» tienen plazas, pero no quedan tornos libres. Elige otro turno u otro día.
+                            </p>
+                          )}
                           {turnosMinimo.length > 0 && (
                             <p className="mt-2 text-xs text-sky-800">
                               Los turnos en azul solo se abren con {minimoDia} personas o más.

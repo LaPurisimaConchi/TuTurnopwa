@@ -153,6 +153,9 @@ export default function ResumenPago() {
 
   const [aceptaPoliticas, setAceptaPoliticas] = useState(false);
   const [cargando, setCargando] = useState(false);
+  // El servidor no ha preparado el pago porque el turno ya no tiene sitio (plazas o
+  // tornos): se explica aquí, con un botón para volver a elegir turno
+  const [sinSitio, setSinSitio] = useState("");
 
   function makeOrderId(base) {
     let oid = String(base ?? Date.now());
@@ -273,6 +276,10 @@ export default function ResumenPago() {
       irAlTPV(orderId, tipoPedido);
     } catch (error) {
       console.error("Error al preparar el pago:", error);
+      if (error?.codigo === "torno_lleno" || error?.codigo === "franja_llena") {
+        setSinSitio(error.message || "Ese turno ya no tiene sitio. Elige otro turno u otro día.");
+        return;
+      }
       alert(error?.message || "No se pudo preparar el pago.");
     } finally {
       setCargando(false);
@@ -422,14 +429,29 @@ export default function ResumenPago() {
           </p>
         )}
 
+        {sinSitio && (
+          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+            <p className="font-medium mb-3">{sinSitio}</p>
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="w-full py-2 px-4 rounded-xl font-bold bg-terracota text-white hover:opacity-90"
+            >
+              Elegir otro turno
+            </button>
+          </div>
+        )}
+
         <button
           onClick={handleConfirmarPago}
           disabled={
+            !!sinSitio ||
             !aceptaPoliticas ||
             (!(desdeTarjeta || desdeTarjetaRegalo) && !(totalMostrado > 0)) ||
             cargando
           }
           className={`w-full py-2 px-4 rounded-xl font-bold mb-4 ${
+            !sinSitio &&
             aceptaPoliticas &&
             ((desdeTarjeta || desdeTarjetaRegalo) || totalMostrado > 0) &&
             !cargando

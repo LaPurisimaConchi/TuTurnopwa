@@ -92,11 +92,18 @@ export async function escribirConAforo(db, preparadas, config, ahoraMs, alExito 
 
       if (total > aforo || (p.torno && torno > config.maxTorno)) {
         await retirar();
-        return fallo(409, "Esa franja se acaba de llenar", {
-          codigo: p.torno && torno > config.maxTorno && total <= aforo ? "torno_lleno" : "franja_llena",
+        const porTorno = p.torno && torno > config.maxTorno && total <= aforo;
+        return fallo(
+          409,
+          porTorno
+            ? "Se acaban de ocupar los últimos tornos de ese turno. Elige otro turno u otro día."
+            : "Esa franja se acaba de llenar. Elige otro turno u otro día.",
+          {
+          codigo: porTorno ? "torno_lleno" : "franja_llena",
           fecha: p.fecha,
           turno: p.turno,
-        });
+          }
+        );
       }
     }
 
@@ -117,9 +124,10 @@ export function textoGrupoNoCabe({ libres, plazas, torno, grupo = true }) {
       : "Ese turno ya está completo. Elige otro turno u otro día.";
   }
   const quien = grupo ? `el grupo es de ${plazas} personas` : `la reserva es de ${plazas} ${plazas === 1 ? "plaza" : "plazas"}`;
+  const queda = libres === 1 ? "queda" : "quedan";
   return torno
-    ? `En ese turno solo quedan ${libres} ${libres === 1 ? "torno libre" : "tornos libres"} y ${quien}. Elige otro turno u otro día.`
-    : `En ese turno solo quedan ${libres} ${libres === 1 ? "plaza libre" : "plazas libres"} y ${quien}. Elige otro turno u otro día.`;
+    ? `En ese turno solo ${queda} ${libres} ${libres === 1 ? "torno libre" : "tornos libres"} y ${quien}. Elige otro turno u otro día.`
+    : `En ese turno solo ${queda} ${libres} ${libres === 1 ? "plaza libre" : "plazas libres"} y ${quien}. Elige otro turno u otro día.`;
 }
 
 // Guarda (o renueva) la plaza de reservas o grupos pendientes justo antes de cobrarlos

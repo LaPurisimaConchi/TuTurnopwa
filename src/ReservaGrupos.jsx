@@ -71,7 +71,7 @@ ${notas || "-"}
 function textoFaltaSitio(libres, conTorno) {
   const que = conTorno ? (libres === 1 ? "torno libre" : "tornos libres") : libres === 1 ? "plaza libre" : "plazas libres";
   return libres > 0
-    ? `En ese turno solo quedan ${libres} ${que}. Elige otro turno u otro día, o escríbenos si sois más.`
+    ? `En ese turno solo ${libres === 1 ? "queda" : "quedan"} ${libres} ${que}. Elige otro turno u otro día, o escríbenos si sois más.`
     : `En ese turno ya no quedan ${conTorno ? "tornos libres" : "plazas libres"}. Elige otro turno u otro día.`;
 }
 

@@ -97,8 +97,20 @@ export default function ReprogramarReserva() {
     [opciones]
   );
 
+  // Días cuyos turnos están todos llenos (o sin tornos): se ven en violeta y se pueden
+  // abrir para ver por qué, pero ningún turno se puede elegir
+  const diasCompletos = useMemo(
+    () =>
+      new Set(
+        opciones.filter((o) => !o.turnos?.length && !o.turnosMinimo?.length && o.completos?.length).map((o) => o.fecha)
+      ),
+    [opciones]
+  );
+
   const opcionDelDia = useMemo(() => opciones.find((o) => o.fecha === fecha), [opciones, fecha]);
   const turnosDelDia = useMemo(() => opcionDelDia?.turnos || [], [opcionDelDia]);
+  const completosDelDia = useMemo(() => opcionDelDia?.completos || [], [opcionDelDia]);
+  const sinTornoDelDia = completosDelDia.filter((c) => c.sinTorno).map((c) => c.turno);
   // Turnos del día que solo se abren con un mínimo de personas (azules: no se pueden elegir
   // con esta reserva, que no llega)
   const turnosMinimo = useMemo(() => opcionDelDia?.turnosMinimo || [], [opcionDelDia]);
@@ -202,6 +214,8 @@ export default function ReprogramarReserva() {
                       ? { estado: "disponible" }
                       : diasMinimo.has(iso)
                       ? { estado: "solo-grupo", minimo: diasMinimo.get(iso) }
+                      : diasCompletos.has(iso)
+                      ? { estado: "completo" }
                       : { estado: "sin-hueco" }
                   }
                   desde={esBono ? reserva.validoDesde || "" : ""}
@@ -220,13 +234,23 @@ export default function ReprogramarReserva() {
                 etiqueta="Selecciona el turno:"
                 value={turno}
                 onChange={setTurno}
-                turnos={[...new Set([...turnosDelDia.map((t) => t.turno), ...turnosMinimo])].sort()}
+                turnos={[
+                  ...new Set([...turnosDelDia.map((t) => t.turno), ...turnosMinimo, ...completosDelDia.map((c) => c.turno)]),
+                ].sort()}
                 botones
                 turnosMinimo={turnosMinimo}
+                turnosCompletos={completosDelDia.map((c) => c.turno)}
+                turnosSinTorno={sinTornoDelDia}
                 minimo={minimo}
                 deshabilitado={!fecha}
                 placeholder={!fecha ? "-- Primero selecciona el día --" : "-- Elige turno --"}
               />
+
+              {sinTornoDelDia.length > 0 && (
+                <p className="text-sm text-violet-700 font-medium" role="status">
+                  Los turnos marcados «Sin tornos» tienen plazas, pero no quedan tornos libres. Elige otro turno u otro día.
+                </p>
+              )}
 
               <div className="bg-crema border border-linea rounded-xl p-3 text-sm text-tinta">
                 <p>
