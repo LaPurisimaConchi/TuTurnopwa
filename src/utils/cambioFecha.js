@@ -216,6 +216,15 @@ export function plazasLibresParaReserva({ reservas, grupos, config, reserva, fec
   return plazasLibresFranja(ocupadas, limites, { conTorno }).reservables;
 }
 
+// Plazas libres de una franja para una reserva de grupo, sin contar el propio grupo
+// (si ya ocupa esa franja o la tiene guardada mientras paga). Con el torno elegido
+// cuenta también el tope de torno. `config.cupos` como en plazasLibresParaReserva.
+export function plazasLibresParaGrupo({ reservas, grupos, config, grupo, grupoId, fecha, turno, ahoraMs }) {
+  const ocupadas = contarFranja(reservas, grupos, fecha, turno, { excluir: grupoId, ...(ahoraMs ? { ahoraMs } : {}) });
+  const limites = { ...config, aforoTotal: aforoDeFranja(config.aforoTotal, config.cupos?.[fecha], turno) };
+  return plazasLibresFranja(ocupadas, limites, { conTorno: usaTorno(grupo || {}) });
+}
+
 // Ediciones de un monográfico a las que puede pasar una reserva: con hueco para
 // todas sus plazas en cada sesión, sin sesiones cerradas y con el margen de la primera clase
 export function opcionesDeCambioEdicion({
@@ -422,15 +431,25 @@ export function evaluarCambioGrupo(grupo, ahoraMs = ahoraMadridMs(), config = CO
   return { ok: true, motivo: "" };
 }
 
+// Con `reservas`, `grupos` y `grupoId` (snapshots de /reservas y /reservasGrupos) solo
+// quedan los turnos con sitio para todo el grupo (aforo, cupo y tope de torno).
 export function opcionesDeCambioGrupo({
   grupo,
+  grupoId = "",
   clase,
   bloqueos,
   fechasHabilitadas = {},
   diasAbiertos = {},
   config = null,
+  reservas = null,
+  grupos = null,
   ahoraMs = ahoraMadridMs(),
 }) {
+  const plazasGrupo = Number(grupo?.plazas || 1);
+  const libresDe = (fecha, turno) =>
+    reservas && grupos && config
+      ? plazasLibresParaGrupo({ reservas, grupos, config, grupo, grupoId, fecha, turno }).reservables
+      : null;
   const ventanaDias = config?.diasVentanaReprogramar ?? DIAS_VENTANA;
   const [anio, mes, dia] = fechaDeMs(ahoraMs).split("-").map(Number);
   const hoy = Date.UTC(anio, mes - 1, dia);
@@ -445,7 +464,8 @@ export function opcionesDeCambioGrupo({
           !motivoFechaNoValida({ fecha, turno, ahoraMs, bloqueos, ventanaDias }) &&
           !(fecha === grupo.fecha && turno === grupo.turno)
       )
-      .map((turno) => ({ turno, libres: null }));
+      .map((turno) => ({ turno, libres: libresDe(fecha, turno) }))
+      .filter((t) => t.libres === null || t.libres >= plazasGrupo);
 
     {
       const cerrados = turnosSoloConMinimo({

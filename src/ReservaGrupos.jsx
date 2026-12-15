@@ -31,6 +31,8 @@ import IconoWhatsApp from "./components/IconoWhatsApp";
 import { leerDatosContacto } from "./utils/invitado";
 
 import { fechaDMA } from "./utils/formatoFecha";
+import { cargarFranja } from "./utils/disponibilidad";
+import { plazasLibresFranja, usaTorno } from "./utils/aforo";
 import { euros } from "./utils/formatoPrecio";
 
 const MAX_PERSONAS = MAX_PERSONAS_GRUPO;
@@ -63,6 +65,14 @@ ${notas || "-"}
 
 ¿Podemos concretarlo?`
   );
+}
+
+// Aviso de un turno sin sitio para todo el grupo
+function textoFaltaSitio(libres, conTorno) {
+  const que = conTorno ? (libres === 1 ? "torno libre" : "tornos libres") : libres === 1 ? "plaza libre" : "plazas libres";
+  return libres > 0
+    ? `En ese turno solo quedan ${libres} ${que}. Elige otro turno u otro día, o escríbenos si sois más.`
+    : `En ese turno ya no quedan ${conTorno ? "tornos libres" : "plazas libres"}. Elige otro turno u otro día.`;
 }
 
 export default function ReservaGrupos() {
@@ -285,6 +295,42 @@ export default function ReservaGrupos() {
   }, [previa, taller, contextoCargado, fecha, turnosDelDia, personas]);
   const faltanPersonasDia = !!horario && turnosMinimo.includes(horario) && Number(personas) < minAbrir;
 
+  // Plazas libres del turno elegido: el aforo del espacio es común a todos los talleres
+  // y los grupos, y el torno tiene su propio tope. El servidor lo vuelve a comprobar al
+  // preparar el pago (api/_reservarServidor.js, guardarPlazaGrupo); aquí es para avisar antes.
+  const [franja, setFranja] = useState(null);
+  useEffect(() => {
+    setFranja(null);
+    if (!fecha || !horario) return undefined;
+    let cancelado = false;
+    cargarFranja(fecha, horario)
+      .then((datos) => {
+        if (!cancelado) setFranja(datos);
+      })
+      .catch((error) => {
+        // Sin el recuento no se avisa; el servidor decide al pagar
+        console.error("Error al contar plazas del turno:", error);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [fecha, horario]);
+  const grupoConTorno = usaTorno({ metodoTaller: metodo?.id || "" });
+  const sitioTurno = franja
+    ? plazasLibresFranja(
+        franja,
+        {
+          aforoTotal: franja.aforoTotal ?? configEspacio.aforoTotal,
+          maxTorno: franja.maxTorno ?? configEspacio.maxTorno,
+        },
+        { conTorno: grupoConTorno }
+      )
+    : null;
+  const libresTurno = sitioTurno ? sitioTurno.reservables : null;
+  // Lo que limita: los tornos (si quedan menos que plazas) o el aforo del turno
+  const limitaTorno = !!sitioTurno && grupoConTorno && sitioTurno.torno < sitioTurno.total;
+  const faltaSitio = libresTurno !== null && libresTurno < personasNum;
+
   const whatsappUrl = `https://wa.me/34${configEspacio.telefonoWhatsapp}?text=${construirMensajeWhatsApp({
     nombre: nombreReserva,
     telefono,
@@ -313,6 +359,7 @@ export default function ReservaGrupos() {
     !horario ||
     diaNoDisponible ||
     faltanPersonasDia ||
+    faltaSitio ||
     personasNum < MIN_PERSONAS ||
     !(precioUnitario > 0);
 
@@ -351,6 +398,10 @@ export default function ReservaGrupos() {
           ? `Ese turno está cerrado: para abrirlo hacen falta al menos ${minAbrir} personas.`
           : "Ese día no hay taller. Elige otro día."
       );
+      return;
+    }
+    if (faltaSitio) {
+      alert(textoFaltaSitio(libresTurno, limitaTorno));
       return;
     }
     if (personasNum < MIN_PERSONAS) {
@@ -608,6 +659,11 @@ export default function ReservaGrupos() {
                 <p className="text-sm text-red-600 font-medium mt-1">
                   Ese turno está cerrado: para abrirlo hacen falta al menos {minAbrir} personas (ahora{" "}
                   {personasNum}).
+                </p>
+              )}
+              {faltaSitio && (
+                <p className="text-sm text-red-600 font-medium mt-1">
+                  {textoFaltaSitio(libresTurno, limitaTorno)}
                 </p>
               )}
             </div>

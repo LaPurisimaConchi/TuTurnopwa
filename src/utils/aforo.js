@@ -33,9 +33,23 @@ export const usaTorno = (data = {}) =>
   normalizarMetodo(data) === "torno" ||
   normalizarMetodo({ metodo: data.metodoTaller }) === "torno";
 
-// Orden de llegada: las reservas antiguas, sin marca de creación, van primero
-export const ordenDeReserva = (data = {}, clave = "") =>
-  `${String(data.creadaEnMs || data.creadaEn || "")}|${clave}`;
+// Un grupo ocupa plazas si está confirmado o si está pendiente de pago con la plaza
+// guardada: el servidor le pone `reservadaHasta` al preparar el pago (api/_pedidoServidor.js)
+export function grupoVigente(grupo, ahoraMs = Date.now()) {
+  if (!grupo || typeof grupo !== "object") return false;
+  const estado = String(grupo.estado || "");
+  if (estado === "Confirmada") return true;
+  const hasta = Date.parse(grupo.reservadaHasta || "");
+  return estado === "Pendiente" && Number.isFinite(hasta) && hasta > ahoraMs;
+}
+
+// Orden de llegada: las reservas antiguas, sin marca de creación, van primero. Sin marca
+// empiezan por "0|", que va antes que cualquier fecha ISO ("2026-…"); con "" + "|" irían
+// después (el "|" es mayor que las cifras) y no contarían al reservar con `hasta`.
+export const ordenDeReserva = (data = {}, clave = "") => {
+  const marca = String(data.creadaEnMs || data.creadaEn || "");
+  return `${marca || "0"}|${clave}`;
+};
 
 // Recorre /reservas (taller → fecha → turno → [método →] reserva) y los grupos
 // confirmados. Llama a `alEncontrar({ fecha, turno, plazas, torno, orden, clave, id })`
@@ -85,7 +99,7 @@ export function recorrerOcupacion(reservas, reservasGrupos, alEncontrar, { desde
   if (reservasGrupos && reservasGrupos.exists()) {
     reservasGrupos.forEach((grupoSnap) => {
       const grupo = grupoSnap.val();
-      if (!grupo || String(grupo.estado || "") !== "Confirmada") return;
+      if (!grupoVigente(grupo, ahoraMs)) return;
       if (!FECHA.test(String(grupo.fecha || "")) || !grupo.turno) return;
       if (desde && grupo.fecha < desde) return;
 
@@ -111,7 +125,14 @@ export const turnosCompartenPlazas = (a, b) => a === b || turnosSeSolapan(a, b);
 // Plazas de una franja, contando también las de los turnos que se solapan con ella.
 // Con `hasta` (orden de una reserva) solo cuentan las que
 // llegaron antes o a la vez: así dos reservas simultáneas no se tapan una a otra.
-export function contarFranja(reservas, reservasGrupos, fecha, turno, { hasta = "", ahoraMs = Date.now() } = {}) {
+// `excluir` (clave de una reserva o un grupo) no cuenta esa: la que se está moviendo.
+export function contarFranja(
+  reservas,
+  reservasGrupos,
+  fecha,
+  turno,
+  { hasta = "", ahoraMs = Date.now(), excluir = "" } = {}
+) {
   let total = 0;
   let torno = 0;
 
@@ -121,6 +142,7 @@ export function contarFranja(reservas, reservasGrupos, fecha, turno, { hasta = "
     (e) => {
       if (e.fecha !== fecha || !turnosCompartenPlazas(e.turno, turno)) return;
       if (hasta && e.orden > hasta) return;
+      if (excluir && e.clave === excluir) return;
 
       total += e.plazas;
       if (e.torno) torno += e.plazas;

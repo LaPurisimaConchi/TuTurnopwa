@@ -31,7 +31,7 @@ import { sesionesDeTaller } from "../src/utils/sesionesTaller.js";
 import { hoyMadrid } from "../src/utils/formatoFecha.js";
 import { turnoYaEmpezado } from "../src/utils/cambioFecha.js";
 import { reservasDelPedido } from "./_canjeServidor.js";
-import { diasAbiertosPerezosos, motivoDiaCerrado } from "./_reservarServidor.js";
+import { diasAbiertosPerezosos, guardarPlazaGrupo, guardarPlazas, motivoDiaCerrado } from "./_reservarServidor.js";
 import { conTurnosExtra } from "../src/utils/turnosFecha.js";
 import { turnosExtraDesde } from "../src/utils/turnosExtra.js";
 import { bloqueoAfectaTurno } from "../src/utils/rangosHora.js";
@@ -63,6 +63,11 @@ async function leerFicha(db, claseId) {
   if (!ID.test(String(claseId || ""))) return null;
   const snap = await db.ref(`clases/${claseId}`).get();
   return snap.exists() ? snap.val() || null : null;
+}
+
+async function leerConfigEspacio(db) {
+  const snap = await db.ref("configuracionEspacio").get();
+  return normalizarConfigEspacio(snap.exists() ? snap.val() : null);
 }
 
 const nombreDeTaller = (ficha, claseId) =>
@@ -143,6 +148,16 @@ async function pedidoDeReserva(db, uid, orderId) {
   }
 
   if (!(unidad > 0)) return fallo(409, "No se ha podido calcular el precio de este taller.", { codigo: "sin_precio" });
+
+  // Antes de cobrar, la plaza sigue guardada o se vuelve a guardar si cabe (aforo, cupo
+  // y torno): una plaza caducada o una reserva que no creó el servidor no entra sin sitio
+  const plaza = await guardarPlazas(
+    db,
+    ordenadas.map((r) => ({ ruta: r.ruta, datos: r.reserva })),
+    await leerConfigEspacio(db)
+  );
+  if (!plaza.ok) return plaza;
+
   const total = redondear(unidad * plazas);
 
   // El precio que guarda la reserva (perfil, panel, correo) pasa a ser el del servidor
@@ -252,6 +267,12 @@ async function pedidoDeBono(db, uid, orderId, cuerpo) {
       : { clasesConsumidas: 0, clasesRestantes: numeroClases, estadoBono: "activo", sesionesConsumidas: {} }),
   };
 
+  // La primera sesión: su plaza sigue guardada o se vuelve a guardar si cabe
+  if (primera) {
+    const plaza = await guardarPlazas(db, [{ ruta: primera.ruta, datos: primera.reserva }], await leerConfigEspacio(db));
+    if (!plaza.ok) return plaza;
+  }
+
   return {
     ok: true,
     escrituras: {},
@@ -339,6 +360,12 @@ async function pedidoDeGrupo(db, uid, orderId, cuerpo) {
     grupo.suplementosTaller
   );
   if (!(unidad > 0)) return fallo(409, "No se ha podido calcular el precio del grupo.", { codigo: "sin_precio" });
+
+  // Aforo del espacio y tope de torno: el grupo guarda su plaza mientras paga, como una
+  // reserva normal; si no cabe, no se prepara el pago
+  const plaza = await guardarPlazaGrupo(db, grupoId, grupo, config);
+  if (!plaza.ok) return plaza;
+
   const total = redondear(unidad * plazas);
   const ruta = `reservasGrupos/${grupoId}`;
 
