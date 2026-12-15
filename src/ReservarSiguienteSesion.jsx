@@ -105,6 +105,17 @@ export default function ReservarSiguienteSesion() {
     },
     { conTorno: esTorno }
   ).reservables;
+  // Con torno: ¿lo que falta son tornos (el turno aún tiene plazas)?
+  const faltanTornos =
+    esTorno &&
+    plazasLibresFranja(
+      ocupadas,
+      {
+        aforoTotal: ocupadas.aforoTotal ?? configEspacio.aforoTotal,
+        maxTorno: ocupadas.maxTorno ?? configEspacio.maxTorno,
+      },
+      { conTorno: false }
+    ).reservables >= plazasReserva;
 
   useEffect(() => {
     if (!fecha || !turno) {
@@ -171,7 +182,9 @@ export default function ReservarSiguienteSesion() {
     } catch (error) {
       console.error("Error al reservar la siguiente sesión:", error);
       alert(
-        error?.codigo === "franja_llena" || error?.codigo === "torno_lleno"
+        error?.codigo === "torno_lleno"
+          ? "Se acaban de ocupar los últimos tornos de ese turno. Elige otro turno u otro día."
+          : error?.codigo === "franja_llena"
           ? "Esa franja se acaba de llenar. Elige otro turno u otro día."
           : error?.message || "No se pudo reservar la sesión."
       );
@@ -297,7 +310,9 @@ export default function ReservarSiguienteSesion() {
 
               {!!turno && plazasListas && plazasQuedan < plazasReserva && (
                 <p className="text-sm text-red-600 font-medium" role="alert">
-                  No quedan plazas suficientes en este turno. Elige otro turno u otro día.
+                  {faltanTornos
+                    ? "No quedan tornos libres suficientes en este turno. Elige otro turno u otro día."
+                    : "No quedan plazas suficientes en este turno. Elige otro turno u otro día."}
                 </p>
               )}
 

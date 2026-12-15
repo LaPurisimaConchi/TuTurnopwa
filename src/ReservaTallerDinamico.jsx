@@ -630,7 +630,9 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
       // El servidor rechaza la reserva con un motivo claro (franja llena, día cerrado…)
       if (err?.codigo) {
         alert(
-          err.codigo === "franja_llena" || err.codigo === "torno_lleno"
+          err.codigo === "torno_lleno"
+            ? "Se acaban de ocupar los últimos tornos de ese turno. Elige otro turno u otro día."
+            : err.codigo === "franja_llena"
             ? "Esa franja se acaba de llenar. Elige otro turno u otro día."
             : err.message
         );
@@ -689,6 +691,25 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
         .map((m) => `${m.quedan} de ${m.nombre.toLowerCase()}`)
         .join(" y ")}: cámbialo en «Método» o elige otro turno.`
     : "No quedan plazas en este turno. Prueba con otro turno o con otro día.";
+
+  // Con torno elegido, los turnos que tienen plazas pero no tornos libres: se marcan «Sin
+  // tornos» y se explica qué hacer (antes solo decían «Completo» y no se podían elegir)
+  const turnosSinTorno =
+    fecha && conMetodo && metodo === "torno"
+      ? turnosDisponibles.filter((t) => completoAqui(fecha, t) && !completo(fecha, t))
+      : [];
+  const otrosMetodos = metodos.filter((m) => m.id !== "torno").map((m) => m.nombre.toLowerCase());
+  const avisoSinTornos = !turnosSinTorno.length
+    ? ""
+    : metodoTarjeta || !otrosMetodos.length
+    ? `${turnosSinTorno.length === 1 ? "El turno marcado ya no tiene" : "Los turnos marcados ya no tienen"} tornos libres. Elige otro turno u otro día.`
+    : `${turnosSinTorno.length === 1 ? "En el turno marcado" : "En los turnos marcados"} no quedan tornos, pero sí plazas de ${otrosMetodos.join(" o ")}: ${
+        incrustado
+          ? "cambia el método arriba"
+          : metodoFijo
+          ? "vuelve a la ficha del taller para cambiar el método"
+          : "cámbialo en «Método»"
+      } o elige otro turno.`;
 
   const mensajePrevio = !fecha
     ? "Primero selecciona el día."
@@ -930,6 +951,7 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
             turnos={turnosDisponibles}
             turnosMinimo={turnosMinimo}
             turnosCompletos={turnosDisponibles.filter((t) => completoAqui(fecha, t))}
+            turnosSinTorno={turnosSinTorno}
             minimo={minHabilitar}
             deshabilitado={!puedeElegirTurno}
             placeholder={
@@ -944,6 +966,12 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
                 : "-- Elige turno --"
             }
           />
+
+          {puedeElegirTurno && avisoSinTornos && (
+            <p className="text-sm text-violet-700 font-medium" role="status">
+              {avisoSinTornos}
+            </p>
+          )}
 
           {puedeElegirTurno && !!turno && plazasListas && plazasDisponibles > 0 && plazasDisponibles <= 10 && (
             <p className="text-sm text-tinta font-medium">

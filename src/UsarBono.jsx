@@ -139,6 +139,12 @@ export default function UsarBono() {
   const esTorno = /torno/i.test(modalidad);
   // Un turno sin tornos libres también está completo para quien reserva con torno
   const completoAqui = (f, t) => completo(f, t, { conTorno: esTorno });
+  // Turnos con plazas pero sin tornos libres: se marcan «Sin tornos» en vez de «Completo»
+  const sinTornoAqui = (f, t) => esTorno && completoAqui(f, t) && !completo(f, t);
+  const textoSinPlazas = (f, t) =>
+    sinTornoAqui(f, t)
+      ? "No quedan tornos libres en este turno. Elige otro turno u otro día."
+      : "No quedan plazas en este turno. Elige otro turno u otro día."
   const plazasQuedan = plazasLibresFranja(
     ocupadas,
     {
@@ -331,9 +337,17 @@ export default function UsarBono() {
                 turnos={turnosDisponibles}
                 turnosMinimo={turnosMinimo}
                 turnosCompletos={turnosDisponibles.filter((t) => completoAqui(fechaSesion, t))}
+            turnosSinTorno={turnosDisponibles.filter((t) => sinTornoAqui(fechaSesion, t))}
                 deshabilitado={!fechaSesion || diaNoDisponible || !!fechaBloqueada}
                 placeholder={!fechaSesion ? "-- Primero selecciona el día --" : "-- Elige turno --"}
               />
+
+              {fechaSesion && turnosDisponibles.some((t) => sinTornoAqui(fechaSesion, t)) && (
+                <p className="text-sm text-violet-700 font-medium" role="status">
+                  Los turnos marcados «Sin tornos» tienen plazas, pero no quedan tornos libres. Elige otro turno u
+                  otro día.
+                </p>
+              )}
 
               {turnoCerrado && (
                 <p className="text-sm text-red-600 font-medium" role="alert">
@@ -365,7 +379,7 @@ export default function UsarBono() {
 
               {!!turno && plazasListas && plazasQuedan <= 0 && (
                 <p className="text-sm text-red-600 font-medium" role="alert">
-                  No quedan plazas en este turno. Elige otro turno u otro día.
+                  {textoSinPlazas(fechaSesion, turno)}
                 </p>
               )}
 

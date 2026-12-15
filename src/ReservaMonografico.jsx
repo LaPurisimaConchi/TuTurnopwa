@@ -80,17 +80,17 @@ export default function ReservaMonografico({ claseId, clase }) {
         const bloqueada = edicion.fechas.some((f) =>
           bloqueoAfectaTurno(fechasBloqueadas?.[f.fecha], f.turno)
         );
-        const libres = Math.min(
-          ...edicion.fechas.map(
-            (f) =>
-              plazasLibresFranja(
-                sumarSolapadas(franjas?.franjas?.[f.fecha], f.turno),
-                { ...limites, aforoTotal: aforoDeFranja(limites.aforoTotal, franjas?.cupos?.[f.fecha], f.turno) },
-                { conTorno: f.torno === true }
-              ).reservables
+        const porSesion = edicion.fechas.map((f) =>
+          plazasLibresFranja(
+            sumarSolapadas(franjas?.franjas?.[f.fecha], f.turno),
+            { ...limites, aforoTotal: aforoDeFranja(limites.aforoTotal, franjas?.cupos?.[f.fecha], f.turno) },
+            { conTorno: f.torno === true }
           )
         );
-        return [edicion.id, { bloqueada, libres }];
+        const libres = Math.min(...porSesion.map((s) => s.reservables));
+        // Lo que la deja sin sitio son los tornos (alguna sesión con torno tiene plazas pero no tornos)
+        const porTorno = porSesion.some((s, i) => edicion.fechas[i].torno === true && s.reservables <= libres && s.torno < s.total);
+        return [edicion.id, { bloqueada, libres, porTorno }];
       })
     );
   }, [ediciones, franjas, fechasBloqueadas, configEspacio]);
@@ -261,7 +261,9 @@ export default function ReservaMonografico({ claseId, clase }) {
 
       if (err?.codigo) {
         alert(
-          err.codigo === "franja_llena" || err.codigo === "torno_lleno"
+          err.codigo === "torno_lleno"
+            ? "Se acaban de ocupar los últimos tornos de alguna sesión de esta edición. Elige otra edición."
+            : err.codigo === "franja_llena"
             ? "Alguna de las sesiones de esta edición se acaba de llenar. Elige otra edición."
             : err.message
         );
@@ -283,7 +285,9 @@ export default function ReservaMonografico({ claseId, clase }) {
     : !franjas
     ? "Comprobando plazas…"
     : plazasDisponibles <= 0
-    ? "No quedan plazas en esta edición."
+    ? info?.porTorno
+      ? "No quedan tornos libres en alguna sesión de esta edición."
+      : "No quedan plazas en esta edición."
     : plazasDisponibles <= 5
     ? `Quedan ${plazasDisponibles} ${plazasDisponibles === 1 ? "plaza disponible" : "plazas disponibles"}.`
     : plazasDisponibles <= 10
@@ -352,7 +356,11 @@ export default function ReservaMonografico({ claseId, clase }) {
                           onChange={() => elegirEdicion(ed.id)}
                         />
                         <strong>Edición {indice + 1}</strong>
-                        {sinPlazas && <span className="text-red-600 font-medium">Completa</span>}
+                        {sinPlazas && (
+                          <span className="text-red-600 font-medium">
+                            {!datos.bloqueada && datos.porTorno ? "Sin tornos" : "Completa"}
+                          </span>
+                        )}
                       </span>
                       <ul className="mt-1 ml-9 sm:ml-8 list-disc text-tinta">
                         {ed.fechas.map((f) => (

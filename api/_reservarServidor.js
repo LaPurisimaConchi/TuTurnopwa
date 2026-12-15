@@ -11,6 +11,7 @@ import {
   aforoDeFranja,
   contarFranja,
   ordenDeReserva,
+  usaTorno,
 } from "../src/utils/aforo.js";
 import { normalizarConfigEspacio } from "../src/utils/configEspacio.js";
 import { hoyMadrid } from "../src/utils/formatoFecha.js";
@@ -91,11 +92,18 @@ export async function escribirConAforo(db, preparadas, config, ahoraMs, alExito 
 
       if (total > aforo || (p.torno && torno > config.maxTorno)) {
         await retirar();
-        return fallo(409, "Esa franja se acaba de llenar", {
-          codigo: p.torno && torno > config.maxTorno && total <= aforo ? "torno_lleno" : "franja_llena",
+        const porTorno = p.torno && torno > config.maxTorno && total <= aforo;
+        return fallo(
+          409,
+          porTorno
+            ? "Se acaban de ocupar los últimos tornos de ese turno. Elige otro turno u otro día."
+            : "Esa franja se acaba de llenar. Elige otro turno u otro día.",
+          {
+          codigo: porTorno ? "torno_lleno" : "franja_llena",
           fecha: p.fecha,
           turno: p.turno,
-        });
+          }
+        );
       }
     }
 
@@ -106,6 +114,111 @@ export async function escribirConAforo(db, preparadas, config, ahoraMs, alExito 
   }
 
   return { ok: true };
+}
+
+// Mensaje para una reserva o un grupo que no cabe en su franja
+export function textoGrupoNoCabe({ libres, plazas, torno, grupo = true }) {
+  if (libres <= 0) {
+    return torno
+      ? "En ese turno ya no quedan tornos libres. Elige otro turno u otro día."
+      : "Ese turno ya está completo. Elige otro turno u otro día.";
+  }
+  const quien = grupo ? `el grupo es de ${plazas} personas` : `la reserva es de ${plazas} ${plazas === 1 ? "plaza" : "plazas"}`;
+  const queda = libres === 1 ? "queda" : "quedan";
+  return torno
+    ? `En ese turno solo ${queda} ${libres} ${libres === 1 ? "torno libre" : "tornos libres"} y ${quien}. Elige otro turno u otro día.`
+    : `En ese turno solo ${queda} ${libres} ${libres === 1 ? "plaza libre" : "plazas libres"} y ${quien}. Elige otro turno u otro día.`;
+}
+
+// Guarda (o renueva) la plaza de reservas o grupos pendientes justo antes de cobrarlos
+// o confirmarlos, igual que escribirConAforo al crearlas: les pone `reservadaHasta` y una
+// marca de llegada (`creadaEnMs`) y cuenta cada franja con lo que llegó antes o a la vez
+// (aforo del espacio, cupo de la franja y, si usan torno, el tope de torno). Si alguna no
+// cabe, deja las marcas como estaban y devuelve el fallo con las plazas que quedan.
+// Una plaza que sigue guardada conserva su orden de llegada; una caducada (o una reserva
+// que no creó el servidor) se vuelve a guardar desde ahora, así que solo entra si cabe.
+// `items`: [{ ruta, datos }] con rutas `reservas/…/{fecha}/{turno}[/{metodo}]/{id}` o
+// `reservasGrupos/{id}`.
+export async function guardarPlazas(db, items, config, ahoraMs = Date.now()) {
+  if (!items.length) return { ok: true };
+  const reservadaHasta = new Date(ahoraMs + config.minutosReserva * 60000).toISOString();
+
+  const marcas = items.map(({ ruta, datos = {} }) => {
+    const seg = String(ruta).split("/");
+    const esGrupo = seg[0] === "reservasGrupos";
+    const vigente = Date.parse(datos.reservadaHasta || "") > ahoraMs;
+    return {
+      ruta,
+      clave: seg[seg.length - 1],
+      esGrupo,
+      // Las reservas cuentan por la carpeta en la que están (aforo.js usa sus claves)
+      fecha: esGrupo ? String(datos.fecha || "") : seg[2],
+      turno: esGrupo ? String(datos.turno || "") : seg[3],
+      plazas: Math.max(1, Number(datos.plazas || 1)),
+      torno: usaTorno(datos),
+      creadaEnMs: vigente && datos.creadaEnMs ? String(datos.creadaEnMs) : new Date(ahoraMs).toISOString(),
+      antes: { creadaEnMs: datos.creadaEnMs ?? null, reservadaHasta: datos.reservadaHasta ?? null },
+    };
+  });
+
+  const escritura = {};
+  marcas.forEach((m) => {
+    escritura[`${m.ruta}/creadaEnMs`] = m.creadaEnMs;
+    escritura[`${m.ruta}/reservadaHasta`] = reservadaHasta;
+  });
+  await db.ref().update(escritura);
+
+  const deshacer = () => {
+    const vuelta = {};
+    marcas.forEach((m) => {
+      vuelta[`${m.ruta}/creadaEnMs`] = m.antes.creadaEnMs;
+      vuelta[`${m.ruta}/reservadaHasta`] = m.antes.reservadaHasta;
+    });
+    return db.ref().update(vuelta);
+  };
+
+  try {
+    const [reservas, grupos, cuposSnap] = await Promise.all([
+      db.ref("reservas").get(),
+      db.ref("reservasGrupos").get(),
+      db.ref("cuposFranja").get(),
+    ]);
+    const cupos = cuposSnap.exists() ? cuposSnap.val() || {} : {};
+
+    for (const m of marcas) {
+      const aforo = aforoDeFranja(config.aforoTotal, cupos[m.fecha], m.turno);
+      // Cuenta también esta reserva (ya tiene la plaza guardada)
+      const ocupadas = contarFranja(reservas, grupos, m.fecha, m.turno, {
+        hasta: ordenDeReserva({ creadaEnMs: m.creadaEnMs }, m.clave),
+        ahoraMs,
+      });
+      const sinSitio = ocupadas.total > aforo;
+      const sinTorno = m.torno && ocupadas.torno > config.maxTorno;
+      if (!sinSitio && !sinTorno) continue;
+
+      await deshacer();
+      const libresTotal = Math.max(aforo - (ocupadas.total - m.plazas), 0);
+      const libresTorno = m.torno ? Math.max(config.maxTorno - (ocupadas.torno - m.plazas), 0) : Infinity;
+      const libres = Math.min(libresTotal, libresTorno);
+      const porTorno = sinTorno && libresTorno <= libresTotal;
+      return fallo(409, textoGrupoNoCabe({ libres, plazas: m.plazas, torno: porTorno, grupo: m.esGrupo }), {
+        codigo: porTorno ? "torno_lleno" : "franja_llena",
+        libres,
+        fecha: m.fecha,
+        turno: m.turno,
+      });
+    }
+  } catch (err) {
+    await deshacer().catch(() => {});
+    throw err;
+  }
+
+  return { ok: true, reservadaHasta };
+}
+
+// La plaza de un grupo pendiente mientras paga (guardarPlazas con su nodo)
+export function guardarPlazaGrupo(db, grupoId, grupo, config, ahoraMs = Date.now()) {
+  return guardarPlazas(db, [{ ruta: `reservasGrupos/${grupoId}`, datos: grupo }], config, ahoraMs);
 }
 
 // Días abiertos (src/utils/diasAbiertos.js), calculados solo si alguien los pide y una vez

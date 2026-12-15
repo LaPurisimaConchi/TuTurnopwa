@@ -5,20 +5,20 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { getAuth } from "firebase/auth";
 import { dbRealtime } from "./firebase";
 import { nombreAdminActual } from "./utils/nombreAdmin";
-import { contarFranja, plazasLibresFranja, reservaVigente, turnosCompartenPlazas, usaTorno } from "./utils/aforo";
+import { usaTorno } from "./utils/aforo";
 import { useConfigEspacio } from "./configuracionEspacio";
 import BotonVolver from "./BotonVolver";
 import CalendarioReserva from "./components/CalendarioReserva";
+import TurnosReprogramarAdmin from "./components/TurnosReprogramarAdmin";
 
 import { fechaDMA, fechaHoraLegible, hoyMadrid } from "./utils/formatoFecha";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import { preguntar } from "./utils/avisos";
-import { turnosElegibles, turnosSoloConMinimo } from "./utils/cambioFecha";
 import { calcularDiasAbiertos } from "./utils/diasAbiertos";
 import { turnosExtraDesde } from "./utils/turnosExtra";
 import { conTurnosExtra } from "./utils/turnosFecha";
-import { estadoDiaTaller } from "./utils/turnosTaller";
+import { crearSitioAdmin, estadoDiaAdmin, turnosDelDiaAdmin } from "./utils/reprogramarAdmin";
 import { partesSuplementos } from "./catalogoBase";
 const AdminDetalleReservaNuevo = () => {
   const [searchParams] = useSearchParams();
@@ -347,9 +347,11 @@ useEffect(() => {
       get(ref(dbRealtime, "reservas")),
       get(ref(dbRealtime, "reservasGrupos")),
       get(ref(dbRealtime, "clases")),
+      // Si las reglas aún no incluyen cuposFranja, sin cupos
+      get(ref(dbRealtime, "cuposFranja")).catch(() => null),
     ])
-      .then(([reservas, grupos, clases]) => {
-        if (activo) setOcupacion({ reservas, grupos, clases: clases.val() || {} });
+      .then(([reservas, grupos, clases, cupos]) => {
+        if (activo) setOcupacion({ reservas, grupos, clases: clases.val() || {}, cupos: cupos?.val() || {} });
       })
       .catch((error) => {
         console.error("Error al leer la ocupación para reprogramar:", error);
@@ -422,8 +424,6 @@ useEffect(() => {
   };
 
 
-  const horariosClase = claseConfig?.horarios || claseConfig?.horario || {};
-
   // Mismas reglas que el cliente (src/utils/cambioFecha.js): el horario semanal del taller,
   // los días abiertos a mano o por otra reserva, y un día sin horario se abre si esta misma
   // reserva llega al mínimo de personas del taller
@@ -451,85 +451,62 @@ useEffect(() => {
   );
   const plazasMovidas = Number(reserva?.plazas || 1);
 
-  // Estado de cada día para el calendario de reprogramar
-  const estadoDiaReprogramar = (fechaISO) => {
-    const estado = estadoDiaTaller({
+  // Calendario y turnos con los colores que vería el cliente, pero el admin puede elegir
+  // cualquier día y turno: lo que el cliente no podría elegir lleva un aviso que se
+  // confirma al guardar (src/utils/reprogramarAdmin.js). Las plazas cuentan el aforo de
+  // todo el espacio, los cupos y el tope de torno; las de esta reserva no cuentan en su día.
+  const conTornoReserva = usaTorno(reserva || {});
+  const sitioReprogramar = useMemo(
+    () =>
+      ocupacion && reserva
+        ? crearSitioAdmin({
+            reservas: ocupacion.reservas,
+            grupos: ocupacion.grupos,
+            config: configEspacio,
+            cupos: ocupacion.cupos,
+            conTorno: conTornoReserva,
+            excluir: reserva.reservaKey || reserva.rutaMetodo || "",
+            fechaPropia: reserva.rutaFecha || reserva.fecha || "",
+            desde: hoyMadrid(),
+          })
+        : null,
+    [ocupacion, reserva, configEspacio, conTornoReserva]
+  );
+
+  const estadoDiaReprogramar = (fechaISO) =>
+    estadoDiaAdmin({
       clase: claseParaFechas,
       fecha: fechaISO,
+      plazas: plazasMovidas,
       fechasBloqueadas,
       fechasHabilitadas,
-      permiteAbrir: true,
       diasAbiertos,
+      sitio: sitioReprogramar,
     });
-    return estado.estado === "solo-grupo" && plazasMovidas >= estado.minimo
-      ? { estado: "disponible" }
-      : estado;
-  };
 
-  const turnosDisponiblesReprogramacion = useMemo(() => {
-    if (!nuevaFecha) return [];
-    return turnosElegibles({
-      clase: claseParaFechas,
-      fecha: nuevaFecha,
-      fechasHabilitadas,
-      diasAbiertos,
-      plazas: plazasMovidas,
-    }).map(normalizarTurnoParaRuta);
-  }, [claseParaFechas, nuevaFecha, fechasHabilitadas, diasAbiertos, plazasMovidas]);
-
-  // Turnos de un día abierto en parte que esta reserva no puede elegir por no llegar al
-  // mínimo del taller (en azul, como en la ficha)
-  const turnosMinimoReprogramacion = useMemo(() => {
-    if (!nuevaFecha) return { turnosMinimo: [], minimo: 0 };
-    return (
-      turnosSoloConMinimo({
+  const turnosReprogramacion = useMemo(
+    () =>
+      turnosDelDiaAdmin({
         clase: claseParaFechas,
         fecha: nuevaFecha,
+        plazas: plazasMovidas,
+        conTorno: conTornoReserva,
+        fechasBloqueadas,
         fechasHabilitadas,
         diasAbiertos,
-        plazas: plazasMovidas,
-        elegibles: turnosDisponiblesReprogramacion,
-      }) || { turnosMinimo: [], minimo: 0 }
-    );
-  }, [claseParaFechas, nuevaFecha, fechasHabilitadas, diasAbiertos, plazasMovidas, turnosDisponiblesReprogramacion]);
-  const nuevoTurnoCerrado =
-    !!nuevoTurno && turnosMinimoReprogramacion.turnosMinimo.includes(normalizarTurnoParaRuta(nuevoTurno));
-
-  const fechaBloqueadaReprogramacion = useMemo(() => {
-    if (!nuevaFecha) return null;
-    const bloqueo = fechasBloqueadas?.[nuevaFecha];
-    return bloqueo?.bloqueado ? bloqueo : null;
-  }, [nuevaFecha, fechasBloqueadas]);
-
-  const diaNoDisponibleReprogramacion = useMemo(() => {
-    if (!nuevaFecha) return false;
-    return turnosDisponiblesReprogramacion.length === 0 && turnosMinimoReprogramacion.turnosMinimo.length === 0;
-  }, [nuevaFecha, turnosDisponiblesReprogramacion, turnosMinimoReprogramacion]);
-
-  // Plazas libres del turno elegido con el aforo real del espacio (src/utils/aforo.js):
-  // todos los talleres y los grupos, las plazas guardadas mientras alguien paga y los
-  // turnos que se solapan. Si esta reserva ya ocupa esa franja, sus plazas no cuentan.
-  // null mientras no hay turno elegido o no se ha leído la ocupación.
-  const plazasDisponiblesReprogramacion = useMemo(() => {
-    if (!ocupacion || !nuevaFecha || !nuevoTurno || !reserva) return null;
-
-    const turno = normalizarTurnoParaRuta(nuevoTurno);
-    const ocupadas = contarFranja(ocupacion.reservas, ocupacion.grupos, nuevaFecha, turno);
-    const conTorno = usaTorno(reserva);
-    const plazasPropias = Number(reserva.plazas || 1);
-    const yaCuenta =
-      reservaVigente(reserva) &&
-      nuevaFecha === reserva.fecha &&
-      turnosCompartenPlazas(turno, normalizarTurnoParaRuta(reserva.turno || ""));
-    const ajustadas = yaCuenta
-      ? {
-          total: Math.max(ocupadas.total - plazasPropias, 0),
-          torno: Math.max(ocupadas.torno - (conTorno ? plazasPropias : 0), 0),
-        }
-      : ocupadas;
-
-    return plazasLibresFranja(ajustadas, configEspacio, { conTorno }).reservables;
-  }, [ocupacion, nuevaFecha, nuevoTurno, reserva, configEspacio]);
+        sitio: sitioReprogramar,
+        turnoActual: reserva?.turno || "",
+      }),
+    [claseParaFechas, nuevaFecha, plazasMovidas, conTornoReserva, fechasBloqueadas, fechasHabilitadas, diasAbiertos, sitioReprogramar, reserva]
+  );
+  const turnoElegidoReprogramacion = turnosReprogramacion.find(
+    (t) => t.turno === normalizarTurnoParaRuta(nuevoTurno)
+  );
+  // Aviso del turno elegido (vacío si el cliente también podría elegirlo)
+  const avisoReprogramacion = !turnoElegidoReprogramacion
+    ? ""
+    : turnoElegidoReprogramacion.aviso ||
+      (sitioReprogramar ? "" : "No se han podido comprobar las plazas libres.");
 
   const hayCambiosReales =
     nuevaFecha !== reserva?.fecha ||
@@ -539,15 +516,7 @@ useEffect(() => {
     reserva?.cancelada === true || reserva?.estado === "Cancelada";
 
   const reprogramacionValida =
-    !!nuevaFecha &&
-    !!nuevoTurno &&
-    !fechaBloqueadaReprogramacion &&
-    !diaNoDisponibleReprogramacion &&
-    plazasDisponiblesReprogramacion !== null &&
-    plazasDisponiblesReprogramacion >= Number(reserva?.plazas || 1) &&
-    hayCambiosReales &&
-    !nuevoTurnoCerrado &&
-    !reservaYaCancelada;
+    !!nuevaFecha && !!nuevoTurno && hayCambiosReales && !reservaYaCancelada;
 
   const buscarReservaUsuarioPorOrderId = async (uid, orderIdBuscado) => {
     if (!uid || !orderIdBuscado) return null;
@@ -601,8 +570,11 @@ useEffect(() => {
     const turnoNormalizado = normalizarTurnoParaRuta(nuevoTurno);
     const turnoAnteriorNormalizado = normalizarTurnoParaRuta(reserva.turno);
 
+    const pregunta = `reprogramar esta reserva del ${fechaDMA(reserva.fecha)} (${turnoAnteriorNormalizado}) al ${fechaDMA(nuevaFecha)} (${turnoNormalizado})?`;
     const confirmar = await preguntar(
-      `¿Seguro que quieres reprogramar esta reserva del ${fechaDMA(reserva.fecha)} (${turnoAnteriorNormalizado}) al ${fechaDMA(nuevaFecha)} (${turnoNormalizado})?`
+      avisoReprogramacion
+        ? `${avisoReprogramacion} ¿Quieres ${pregunta.replace(/^reprogramar/, "reprogramarla igualmente")}`
+        : `¿Seguro que quieres ${pregunta}`
     );
 
     if (!confirmar) return;
@@ -1072,12 +1044,6 @@ useEffect(() => {
   const plazasReserva = Number(reserva.plazas || 1);
   // Suplementos tal como se compraron (texto guardado en la reserva), uno por etiqueta
   const lineasSuplementos = partesSuplementos(reserva.nombreSuplementos);
-  const faltaSitio =
-    !!nuevaFecha &&
-    !fechaBloqueadaReprogramacion &&
-    !diaNoDisponibleReprogramacion &&
-    plazasDisponiblesReprogramacion !== null &&
-    plazasDisponiblesReprogramacion < plazasReserva;
 
   return (
     <div style={{ ...styles.body, ...(isMobile ? styles.bodyMobile : {}) }}>
@@ -1286,8 +1252,9 @@ useEffect(() => {
         <section style={styles.bloque}>
           <h2 style={styles.bloqueTitulo}>Reprogramar reserva</h2>
           <p style={styles.bloqueAyuda}>
-            Elige un día en el calendario y, después, el turno. Los días en rojo están cerrados y los
-            grises no se imparten.
+            Elige un día y, después, el turno. Los colores son los que ve el cliente (amarillo disponible,
+            azul con mínimo de personas, violeta completo o sin tornos, rojo cerrado, gris no se imparte),
+            pero aquí puedes elegir cualquiera: si el cliente no podría, se avisa y se pide confirmar.
           </p>
 
           {reservaYaCancelada ? (
@@ -1304,6 +1271,7 @@ useEffect(() => {
                     setNuevoTurno("");
                   }}
                   estadoDia={estadoDiaReprogramar}
+                  elegirTodo
                 />
               </div>
 
@@ -1312,62 +1280,15 @@ useEffect(() => {
                   {nuevaFecha ? fechaLarga(nuevaFecha) : "Elige un día"}
                 </p>
 
-                {nuevaFecha && fechaBloqueadaReprogramacion && (
-                  <p style={styles.textoError}>
-                    Ese día está bloqueado.
-                    {fechaBloqueadaReprogramacion.motivo
-                      ? ` Motivo: ${fechaBloqueadaReprogramacion.motivo}.`
-                      : ""}
-                  </p>
-                )}
-
-                {nuevaFecha && !fechaBloqueadaReprogramacion && diaNoDisponibleReprogramacion && (
-                  <p style={styles.textoError}>
-                    Esta clase no se imparte ese día. Días de clase:{" "}
-                    {Object.keys(horariosClase).join(", ") || "—"}.
-                  </p>
-                )}
-
-                {nuevaFecha && !fechaBloqueadaReprogramacion && !diaNoDisponibleReprogramacion && (
+                {nuevaFecha && (
                   <>
                     <p style={styles.ladoEtiqueta}>Turno</p>
-                    <div style={styles.turnos}>
-                      {[...turnosDisponiblesReprogramacion, ...turnosMinimoReprogramacion.turnosMinimo].sort().map((turno) => {
-                        const activo = normalizarTurnoParaRuta(nuevoTurno) === turno;
-                        const esMinimo = turnosMinimoReprogramacion.turnosMinimo.includes(turno);
-                        return (
-                          <button
-                            key={turno}
-                            type="button"
-                            onClick={() => setNuevoTurno(turno)}
-                            aria-pressed={activo}
-                            style={{
-                              ...styles.turnoBoton,
-                              ...(esMinimo && !activo ? styles.turnoBotonMinimo : {}),
-                              ...(activo ? styles.turnoBotonActivo : {}),
-                            }}
-                          >
-                            {turno}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <p style={faltaSitio || nuevoTurnoCerrado ? styles.textoError : styles.textoVacio}>
-                      {nuevoTurnoCerrado ? (
-                        `Ese turno está cerrado: para abrirlo hacen falta al menos ${turnosMinimoReprogramacion.minimo} personas (esta reserva tiene ${plazasReserva}).`
-                      ) : !nuevoTurno ? (
-                        "Elige un turno para ver las plazas libres."
-                      ) : plazasDisponiblesReprogramacion === null ? (
-                        "Comprobando plazas libres..."
-                      ) : (
-                        <>
-                          Plazas libres en ese turno: <strong>{plazasDisponiblesReprogramacion}</strong>
-                          {usaTorno(reserva) ? " (contando los tornos)" : ""}
-                          {faltaSitio ? ` (esta reserva necesita ${plazasReserva})` : ""}
-                        </>
-                      )}
-                    </p>
+                    <TurnosReprogramarAdmin
+                      turnos={turnosReprogramacion}
+                      valor={normalizarTurnoParaRuta(nuevoTurno)}
+                      onChange={setNuevoTurno}
+                      conTorno={conTornoReserva}
+                    />
                   </>
                 )}
 

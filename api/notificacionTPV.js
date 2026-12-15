@@ -6,6 +6,7 @@ import { asegurarCodigo } from "./_codigosReserva.js";
 import { confirmarPrimeraSesionBono } from "./_primeraSesionBono.js";
 import { enviarCorreoReserva } from "./_correoReserva.js";
 import { marcarSobreaforo } from "./_reservarServidor.js";
+import { usaTorno } from "../src/utils/aforo.js";
 import { firmaRedsysValida } from "./_firmaRedsys.js";
 import { caducidadTarjetaNueva, generarCodigoTarjetaRegaloUnico } from "./_codigosTarjeta.js";
 import { grupoDelPedido, rutasDelPedido } from "./_pedidoServidor.js";
@@ -195,6 +196,8 @@ async function marcarReservaGrupoComoPagada(orderId, timestamp, soloGrupoId = nu
 
   let reservaEncontrada = null;
   const updates = {};
+  // Para detectar pagos que llegan con la plaza ya caducada (sobreaforo)
+  const confirmadas = [];
 
   snapshot.forEach((grupoSnap) => {
     const grupo = grupoSnap.val();
@@ -210,6 +213,14 @@ async function marcarReservaGrupoComoPagada(orderId, timestamp, soloGrupoId = nu
       updates[`${rutaBase}/webhookRecibidoEn`] = timestamp;
       updates[`${rutaBase}/actualizadoEn`] = timestamp;
       updates[`${rutaBase}/pagadoEn`] = timestamp;
+
+      confirmadas.push({
+        ruta: rutaBase,
+        fecha: grupo.fecha || "",
+        turno: grupo.turno || "",
+        reservadaHasta: grupo.reservadaHasta || "",
+        torno: usaTorno(grupo),
+      });
 
       reservaEncontrada = {
         ...grupo,
@@ -240,6 +251,7 @@ async function marcarReservaGrupoComoPagada(orderId, timestamp, soloGrupoId = nu
 
   if (reservaEncontrada) {
     await adminDb.ref().update(updates);
+    await marcarSobreaforo(adminDb, confirmadas);
   }
 
   return reservaEncontrada;
