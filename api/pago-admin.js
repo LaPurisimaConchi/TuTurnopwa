@@ -4,6 +4,7 @@ import { confirmarPrimeraSesionBono } from "./_primeraSesionBono.js";
 import { asegurarCodigo } from "./_codigosReserva.js";
 import { enviarCorreoReserva } from "./_correoReserva.js";
 import { marcarSobreaforo } from "./_reservarServidor.js";
+import { usaTorno } from "../src/utils/aforo.js";
 import { grupoDelPedido, rutasDelPedido } from "./_pedidoServidor.js";
 import { caducidadTarjetaNueva, generarCodigoTarjetaRegaloUnico } from "./_codigosTarjeta.js";
 import { aplicarVentaAdmin } from "./_ventaAdmin.js";
@@ -215,6 +216,16 @@ async function confirmGroupReservation(orderId, pedido, paidAt) {
     actualizadoEn: confirmed.actualizadoEn,
     pagadoEn: confirmed.pagadoEn,
   });
+  // Si la plaza guardada mientras se pagaba ya había caducado y la franja se llenó
+  await marcarSobreaforo(adminDb, [
+    {
+      ruta: match.path,
+      fecha: confirmed.fecha || "",
+      turno: confirmed.turno || "",
+      reservadaHasta: confirmed.reservadaHasta || "",
+      torno: usaTorno(confirmed),
+    },
+  ]);
 
   await saveReservationToProfile(
     confirmed,

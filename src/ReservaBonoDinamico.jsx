@@ -112,6 +112,12 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
   const esTorno = /torno/i.test(modalidad);
   // Un turno sin tornos libres también está completo para quien reserva con torno
   const completoAqui = (f, t) => completo(f, t, { conTorno: esTorno });
+  // Turnos con plazas pero sin tornos libres: se marcan «Sin tornos» en vez de «Completo»
+  const sinTornoAqui = (f, t) => esTorno && completoAqui(f, t) && !completo(f, t);
+  const textoSinPlazas = (f, t) =>
+    sinTornoAqui(f, t)
+      ? "No quedan tornos libres en este turno. Elige otro turno u otro día."
+      : "No quedan plazas en este turno. Elige otro turno u otro día."
   const plazasQuedan = plazasLibresFranja(
     ocupadas,
     {
@@ -193,7 +199,7 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
     }
 
     if (plazasQuedan <= 0) {
-      alert("No quedan plazas en este turno. Elige otro turno u otro día.");
+      alert(textoSinPlazas(fechaInicio, turno));
       return;
     }
 
@@ -353,7 +359,9 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
     } catch (err) {
       console.error("Error al guardar el bono:", err);
       alert(
-        err?.codigo === "franja_llena" || err?.codigo === "torno_lleno"
+        err?.codigo === "torno_lleno"
+          ? "Se acaban de ocupar los últimos tornos de ese turno. Elige otro turno u otro día."
+          : err?.codigo === "franja_llena"
           ? "Esa franja se acaba de llenar. Elige otro turno u otro día."
           : err?.codigo
           ? err.message
@@ -461,9 +469,17 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
             turnos={turnosDisponibles}
             turnosMinimo={turnosMinimo}
             turnosCompletos={turnosDisponibles.filter((t) => completoAqui(fechaInicio, t))}
+            turnosSinTorno={turnosDisponibles.filter((t) => sinTornoAqui(fechaInicio, t))}
             deshabilitado={!fechaInicio || diaNoDisponible}
             placeholder={!fechaInicio ? "-- Primero selecciona el día --" : "-- Elige turno --"}
           />
+
+          {fechaInicio && turnosDisponibles.some((t) => sinTornoAqui(fechaInicio, t)) && (
+            <p className="text-sm text-violet-700 font-medium" role="status">
+              Los turnos marcados «Sin tornos» tienen plazas, pero no quedan tornos libres. Elige otro turno u
+              otro día.
+            </p>
+          )}
 
           {turnoCerrado && (
             <p className="text-sm text-red-600 font-medium" role="alert">
@@ -489,7 +505,7 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
 
           {!!turno && plazasListas && plazasQuedan <= 0 && (
             <p className="text-sm text-red-600 font-medium" role="alert">
-              No quedan plazas en este turno. Elige otro turno u otro día.
+              {textoSinPlazas(fechaInicio, turno)}
             </p>
           )}
 

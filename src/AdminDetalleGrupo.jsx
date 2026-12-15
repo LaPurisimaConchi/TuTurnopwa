@@ -783,6 +783,7 @@ const guardarPlazoPago = async (r) => {
             {chip(`Pago: ${r.estadoPago || "—"}`, grupoPagado(r) ? "verde" : "ambar")}
             {chip(r.modoPago === "individual" ? "Pago individual" : "Pago completo", "azul")}
             {r.reprogramada && chip("Reprogramada", "azul")}
+            {r.sobreaforo && chip("Sobreaforo", "rojo")}
           </div>
         </div>
 

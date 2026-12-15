@@ -15,7 +15,12 @@ export default function SelectorTurnoReserva({
   turnosMinimo = [], // turnos que solo se abren con un mínimo de personas (en azul)
   minimo = 0, // ese mínimo, para el texto del desplegable
   turnosCompletos = [], // turnos sin plazas (aforo o cupo): se ven en violeta y no se pueden elegir
+  // De los completos, los que sí tienen plazas pero no tornos libres (para quien reserva con
+  // torno): se ven igual, pero dicen «Sin tornos» en vez de «Completo»
+  turnosSinTorno = [],
 }) {
+  const textoLleno = (turno) => (turnosSinTorno.includes(turno) ? "Sin tornos" : "Completo");
+
   const raiz = useRef(null);
 
   // En móvil, tras elegir turno se sube la sección a la parte alta de la pantalla para
@@ -53,7 +58,13 @@ export default function SelectorTurnoReserva({
                   aria-checked={elegido}
                   onClick={() => elegirBoton(turno)}
                   disabled={turnosCompletos.includes(turno) && !elegido}
-                  title={turnosCompletos.includes(turno) ? "Completo: no quedan plazas" : undefined}
+                  title={
+                    turnosCompletos.includes(turno)
+                      ? turnosSinTorno.includes(turno)
+                        ? "No quedan tornos libres en este turno"
+                        : "Completo: no quedan plazas"
+                      : undefined
+                  }
                   className={`px-4 py-2 rounded-xl border text-sm font-semibold transition ${
                     elegido
                       ? "bg-terracota border-terracota text-white ring-2 ring-terracota-suave"
@@ -65,7 +76,7 @@ export default function SelectorTurnoReserva({
                   }`}
                 >
                   {turno}
-                  {turnosCompletos.includes(turno) && <span className="block text-xs font-medium">Completo</span>}
+                  {turnosCompletos.includes(turno) && <span className="block text-xs font-medium">{textoLleno(turno)}</span>}
                 </button>
               );
             })}
@@ -97,7 +108,7 @@ export default function SelectorTurnoReserva({
             disabled={turnosCompletos.includes(turno)}
           >
             {turno}
-            {turnosCompletos.includes(turno) ? " (completo)" : ""}
+            {turnosCompletos.includes(turno) ? ` (${textoLleno(turno).toLowerCase()})` : ""}
             {turnosMinimo.includes(turno) ? (minimo ? ` (desde ${minimo} personas)` : " (cerrado)") : ""}
           </option>
         ))}

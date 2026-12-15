@@ -28,6 +28,7 @@ import {
   opcionesDeCambio,
   opcionesDeCambioEdicion,
   opcionesDeCambioGrupo,
+  plazasLibresParaGrupo,
   plazasLibresParaReserva,
   turnosElegibles,
 } from "../src/utils/cambioFecha.js";
@@ -45,7 +46,8 @@ import { turnosExtraDesde } from "../src/utils/turnosExtra.js";
 import { calcularDiasAbiertos } from "../src/utils/diasAbiertos.js";
 import { hoyMadrid } from "../src/utils/formatoFecha.js";
 import { normalizarConfigEspacio } from "../src/utils/configEspacio.js";
-import { escribirConAforo } from "./_reservarServidor.js";
+import { usaTorno } from "../src/utils/aforo.js";
+import { escribirConAforo, textoGrupoNoCabe } from "./_reservarServidor.js";
 import { diasEntreSesionesDe, fechaMinimaSiguiente, sumarDias } from "../src/utils/sesionesTaller.js";
 
 import { fechaDMA } from "../src/utils/formatoFecha.js";
@@ -300,11 +302,15 @@ async function resolverGrupo({ accion, encontrada, cuerpo, ahoraMs, res, config 
       reserva: resumen(grupo, evaluacion),
       opciones: opcionesDeCambioGrupo({
         grupo,
+        grupoId: id,
         clase: contexto.clase,
         bloqueos: contexto.bloqueos,
         fechasHabilitadas: contexto.fechasHabilitadas,
         diasAbiertos: contexto.diasAbiertos,
-        config,
+        // Con los cupos de cada franja (contexto.config) para contar el sitio libre
+        config: contexto.config,
+        reservas: contexto.reservas,
+        grupos: contexto.grupos,
         ahoraMs,
       }),
     });
@@ -338,6 +344,27 @@ async function resolverGrupo({ accion, encontrada, cuerpo, ahoraMs, res, config 
 
   if (nuevaFecha === grupo.fecha && nuevoTurno === limpiarTurno(grupo.turno)) {
     return res.status(409).json({ ok: false, error: "Elige una fecha o un turno distinto al actual." });
+  }
+
+  // Aforo del espacio y tope de torno en la franja nueva, sin contar el propio grupo
+  const sitio = plazasLibresParaGrupo({
+    reservas: contexto.reservas,
+    grupos: contexto.grupos,
+    config: contexto.config,
+    grupo,
+    grupoId: id,
+    fecha: nuevaFecha,
+    turno: nuevoTurno,
+  });
+  if (sitio.reservables < Number(grupo.plazas || 1)) {
+    return res.status(409).json({
+      ok: false,
+      error: textoGrupoNoCabe({
+        libres: sitio.reservables,
+        plazas: Number(grupo.plazas || 1),
+        torno: usaTorno(grupo) && sitio.torno < sitio.total,
+      }),
+    });
   }
 
   const cambio = textoFechaHora();

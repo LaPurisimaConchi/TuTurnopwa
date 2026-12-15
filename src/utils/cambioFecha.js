@@ -207,13 +207,27 @@ export function evaluarCambio(reserva, ahoraMs = ahoraMadridMs(), config = CONFI
 // espacio, comunes a todos los talleres (src/utils/aforo.js). `reservas` y `grupos`
 // son los snapshots de /reservas y /reservasGrupos.
 export function plazasLibresParaReserva({ reservas, grupos, config, reserva, fecha, turno }) {
+  return sitioParaReserva({ reservas, grupos, config, reserva, fecha, turno }).reservables;
+}
+
+// Lo mismo con el detalle: { total, torno, reservables } (para saber si faltan tornos o plazas)
+export function sitioParaReserva({ reservas, grupos, config, reserva, fecha, turno }) {
   const ocupadas = contarFranja(reservas, grupos, fecha, turno);
   const conTorno = usaTorno(reserva || {});
 
   // `config.cupos` (opcional): topes por franja fijados desde el panel, { fecha: { turno: plazas } }
   const limites = { ...config, aforoTotal: aforoDeFranja(config.aforoTotal, config.cupos?.[fecha], turno) };
 
-  return plazasLibresFranja(ocupadas, limites, { conTorno }).reservables;
+  return plazasLibresFranja(ocupadas, limites, { conTorno });
+}
+
+// Plazas libres de una franja para una reserva de grupo, sin contar el propio grupo
+// (si ya ocupa esa franja o la tiene guardada mientras paga). Con el torno elegido
+// cuenta también el tope de torno. `config.cupos` como en plazasLibresParaReserva.
+export function plazasLibresParaGrupo({ reservas, grupos, config, grupo, grupoId, fecha, turno, ahoraMs }) {
+  const ocupadas = contarFranja(reservas, grupos, fecha, turno, { excluir: grupoId, ...(ahoraMs ? { ahoraMs } : {}) });
+  const limites = { ...config, aforoTotal: aforoDeFranja(config.aforoTotal, config.cupos?.[fecha], turno) };
+  return plazasLibresFranja(ocupadas, limites, { conTorno: usaTorno(grupo || {}) });
 }
 
 // Ediciones de un monográfico a las que puede pasar una reserva: con hueco para
@@ -342,18 +356,23 @@ export function opcionesDeCambio({
   for (let i = 0; i <= ventanaDias; i += 1) {
     const fecha = fechaDeMs(hoy + i * DIA);
     const turnos = [];
+    // Turnos sin sitio para esta reserva: se enseñan como «Completo» o «Sin tornos» (sin
+    // poder elegirlos) en vez de desaparecer
+    const completos = [];
+    const conTorno = usaTorno(reserva || {});
     const elegibles = turnosElegibles({ clase, fecha, fechasHabilitadas, diasAbiertos, plazas });
 
     elegibles.forEach((turno) => {
       if (motivoFechaNoValida({ fecha, turno, ahoraMs, bloqueos, margenHoras, ventanaDias })) return;
       if (fecha === reserva.fecha && turno === limpiarTurno(reserva.turno)) return;
 
-      const libres = plazasLibresParaReserva({ reservas, grupos, config, reserva, fecha, turno });
-      if (libres >= plazas) turnos.push({ turno, libres });
+      const sitio = sitioParaReserva({ reservas, grupos, config, reserva, fecha, turno });
+      if (sitio.reservables >= plazas) turnos.push({ turno, libres: sitio.reservables });
+      else completos.push({ turno, sinTorno: conTorno && sitio.total >= plazas });
     });
 
     {
-      const opcion = { fecha, turnos };
+      const opcion = { fecha, turnos, ...(completos.length ? { completos } : {}) };
 
       // Los turnos que piden el mínimo de personas y siguen cerrados se enseñan en azul
       // (también en las sesiones de bono, que no pueden abrirlos: son de 1 plaza)
@@ -372,7 +391,7 @@ export function opcionesDeCambio({
         if (cerrados) Object.assign(opcion, cerrados, reserva.desdeBono ? { minimo: 0 } : {});
       }
 
-      if (turnos.length || opcion.turnosMinimo) opciones.push(opcion);
+      if (turnos.length || opcion.turnosMinimo || completos.length) opciones.push(opcion);
     }
   }
 
@@ -381,9 +400,9 @@ export function opcionesDeCambio({
 
 // --- Reservas de grupo -------------------------------------------------------
 // Un grupo reserva en los turnos de su taller (los del horario del día o, en un día
-// sin horario, los de días abiertos), igual que una reserva normal. No hay aforo que
-// comprobar: la fecha de un grupo se acuerda con el taller, así que el cambio se
-// aplica y queda marcado para que Berto lo revise.
+// sin horario, los de días abiertos), igual que una reserva normal. El cambio comprueba
+// el aforo, el cupo y los tornos (plazasLibresParaGrupo), se aplica y queda marcado para
+// que Berto lo revise.
 export const turnosDeGrupo = ({ grupo, clase, fecha, fechasHabilitadas, diasAbiertos }) =>
   turnosElegibles({ clase, fecha, fechasHabilitadas, diasAbiertos, plazas: Number(grupo?.plazas || 1) });
 
@@ -422,15 +441,26 @@ export function evaluarCambioGrupo(grupo, ahoraMs = ahoraMadridMs(), config = CO
   return { ok: true, motivo: "" };
 }
 
+// Con `reservas`, `grupos` y `grupoId` (snapshots de /reservas y /reservasGrupos) solo
+// quedan los turnos con sitio para todo el grupo (aforo, cupo y tope de torno).
 export function opcionesDeCambioGrupo({
   grupo,
+  grupoId = "",
   clase,
   bloqueos,
   fechasHabilitadas = {},
   diasAbiertos = {},
   config = null,
+  reservas = null,
+  grupos = null,
   ahoraMs = ahoraMadridMs(),
 }) {
+  const plazasGrupo = Number(grupo?.plazas || 1);
+  const sitioDe = (fecha, turno) =>
+    reservas && grupos && config
+      ? plazasLibresParaGrupo({ reservas, grupos, config, grupo, grupoId, fecha, turno })
+      : null;
+  const conTorno = usaTorno(grupo || {});
   const ventanaDias = config?.diasVentanaReprogramar ?? DIAS_VENTANA;
   const [anio, mes, dia] = fechaDeMs(ahoraMs).split("-").map(Number);
   const hoy = Date.UTC(anio, mes - 1, dia);
@@ -439,13 +469,19 @@ export function opcionesDeCambioGrupo({
   for (let i = 0; i <= ventanaDias; i += 1) {
     const fecha = fechaDeMs(hoy + i * DIA);
     const elegibles = turnosDeGrupo({ grupo, clase, fecha, fechasHabilitadas, diasAbiertos });
-    const turnos = elegibles
+    const turnos = [];
+    const completos = [];
+    elegibles
       .filter(
         (turno) =>
           !motivoFechaNoValida({ fecha, turno, ahoraMs, bloqueos, ventanaDias }) &&
           !(fecha === grupo.fecha && turno === grupo.turno)
       )
-      .map((turno) => ({ turno, libres: null }));
+      .forEach((turno) => {
+        const sitio = sitioDe(fecha, turno);
+        if (!sitio || sitio.reservables >= plazasGrupo) turnos.push({ turno, libres: sitio ? sitio.reservables : null });
+        else completos.push({ turno, sinTorno: conTorno && sitio.total >= plazasGrupo });
+      });
 
     {
       const cerrados = turnosSoloConMinimo({
@@ -457,7 +493,9 @@ export function opcionesDeCambioGrupo({
         elegibles,
         esValido: (turno) => !motivoFechaNoValida({ fecha, turno, ahoraMs, bloqueos, ventanaDias }),
       });
-      if (turnos.length || cerrados) opciones.push({ fecha, turnos, ...(cerrados || {}) });
+      if (turnos.length || cerrados || completos.length) {
+        opciones.push({ fecha, turnos, ...(cerrados || {}), ...(completos.length ? { completos } : {}) });
+      }
     }
   }
 

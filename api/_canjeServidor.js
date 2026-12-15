@@ -9,7 +9,7 @@
 // Una tarjeta solo se canjea una vez: se «reclama» con una transacción (dos pestañas
 // o un doble clic no pasan las dos) y se marca usada en la misma escritura que
 // confirma la reserva. Si algo falla antes, la reclamación se libera.
-import { diasAbiertosPerezosos, escribirConAforo, fallo, motivoDiaCerrado } from "./_reservarServidor.js";
+import { diasAbiertosPerezosos, escribirConAforo, fallo, guardarPlazas, motivoDiaCerrado } from "./_reservarServidor.js";
 import { enviarCorreoReserva } from "./_correoReserva.js";
 import { asegurarCodigo } from "./_codigosReserva.js";
 import { normalizarConfigEspacio, tarjetaCaducada } from "../src/utils/configEspacio.js";
@@ -284,6 +284,20 @@ export async function canjearTarjeta(db, uid, { codigo, orderId, bono } = {}) {
       if (cerrado) {
         await liberar(db, tarjeta.id, uid);
         return fallo(409, cerrado, { codigo: "dia_cerrado", fecha: reserva.fecha, turno: reserva.turno });
+      }
+    }
+
+    // Aforo, cupo y torno: la plaza sigue guardada o se vuelve a guardar si cabe
+    if (pendientes.length) {
+      const espacioSnap = await db.ref("configuracionEspacio").get();
+      const plaza = await guardarPlazas(
+        db,
+        pendientes.map((r) => ({ ruta: r.ruta, datos: r.reserva })),
+        normalizarConfigEspacio(espacioSnap.exists() ? espacioSnap.val() : null)
+      );
+      if (!plaza.ok) {
+        await liberar(db, tarjeta.id, uid);
+        return plaza;
       }
     }
 
