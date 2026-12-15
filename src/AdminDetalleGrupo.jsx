@@ -511,13 +511,15 @@ const marcarGrupoPagado = async (r) => {
 const cargarContextoCambio = async () => {
   setContextoCambio({ cargando: true });
   try {
-    const [bloqueosSnap, reservasSnap, gruposSnap, clasesSnap, habilitadasSnap, extrasSnap] = await Promise.all([
+    const [bloqueosSnap, reservasSnap, gruposSnap, clasesSnap, habilitadasSnap, extrasSnap, cuposSnap] = await Promise.all([
       get(ref(dbRealtime, "bloqueosFechas")),
       get(ref(dbRealtime, "reservas")),
       get(ref(dbRealtime, "reservasGrupos")),
       get(ref(dbRealtime, "clases")),
       get(ref(dbRealtime, "fechasHabilitadas")),
       get(ref(dbRealtime, "turnosExtra")),
+      // Si las reglas aún no incluyen cuposFranja, sin cupos
+      get(ref(dbRealtime, "cuposFranja")).catch(() => null),
     ]);
     const fechasHabilitadas = habilitadasSnap.val() || {};
     const clases = clasesSnap.val() || {};
@@ -528,6 +530,7 @@ const cargarContextoCambio = async () => {
       bloqueos: bloqueosSnap.val() || {},
       reservas: reservasSnap,
       grupos: gruposSnap,
+      cupos: cuposSnap?.val() || {},
       clases,
       turnosExtra,
       fechasHabilitadas,
@@ -551,7 +554,7 @@ const abrirCambioFecha = (r) => {
   if (!contextoCambio || contextoCambio.error) cargarContextoCambio();
 };
 
-const guardarFechaGrupo = async (r, nuevaFecha, nuevoTurno) => {
+const guardarFechaGrupo = async (r, nuevaFecha, nuevoTurno, aviso = "") => {
   const turnoFinal = nuevoTurno || r.turno || "";
 
   if (
@@ -564,8 +567,11 @@ const guardarFechaGrupo = async (r, nuevaFecha, nuevoTurno) => {
 
   const antes = `${fechaDMA(r.fecha) || "—"} · ${r.turno || "—"}`;
   const ahoraTexto = `${fechaDMA(nuevaFecha)} · ${turnoFinal || "—"}`;
+  // Si el cliente no podría elegir ese día o turno, el aviso va en la misma pregunta
   const confirmar = await preguntar(
-    `¿Seguro que quieres cambiar este grupo del ${antes} al ${ahoraTexto}?`
+    aviso
+      ? `${aviso} ¿Quieres cambiar igualmente este grupo del ${antes} al ${ahoraTexto}?`
+      : `¿Seguro que quieres cambiar este grupo del ${antes} al ${ahoraTexto}?`
   );
 
   if (!confirmar) return;
@@ -1033,7 +1039,7 @@ const guardarPlazoPago = async (r) => {
           <section style={styles.bloque}>
             <h2 style={styles.bloqueTitulo}>Fecha y turno</h2>
             <p style={styles.bloqueAyuda}>
-              {fechaDMA(r.fecha) || "—"} · {r.turno || "—"}. Puedes moverlo a otro día o turno con plazas libres.
+              {fechaDMA(r.fecha) || "—"} · {r.turno || "—"}. Puedes moverlo a cualquier día o turno (si no tiene sitio o está cerrado, se avisa antes).
             </p>
             {!editandoFechaGrupo[r.id] && (
               <button type="button" onClick={() => abrirCambioFecha(r)} style={styles.botonCambiarFecha}>
@@ -1046,7 +1052,7 @@ const guardarPlazoPago = async (r) => {
                         contexto={contextoCambio}
                         config={configEspacio}
                         guardando={!!guardandoFechaGrupo[r.id]}
-                        onGuardar={(fecha, turno) => guardarFechaGrupo(r, fecha, turno)}
+                        onGuardar={(fecha, turno, aviso) => guardarFechaGrupo(r, fecha, turno, aviso)}
                         onCancelar={() =>
                           setEditandoFechaGrupo((prev) => ({ ...prev, [r.id]: false }))
                         }

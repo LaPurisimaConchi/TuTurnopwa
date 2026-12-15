@@ -702,8 +702,8 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
   const avisoSinTornos = !turnosSinTorno.length
     ? ""
     : metodoTarjeta || !otrosMetodos.length
-    ? `${turnosSinTorno.length === 1 ? "El turno marcado «Sin tornos» ya no tiene" : "Los turnos marcados «Sin tornos» ya no tienen"} tornos libres. Elige otro turno u otro día.`
-    : `${turnosSinTorno.length === 1 ? "En el turno marcado «Sin tornos»" : "En los turnos marcados «Sin tornos»"} no quedan tornos, pero sí plazas de ${otrosMetodos.join(" o ")}: ${
+    ? `${turnosSinTorno.length === 1 ? "El turno marcado ya no tiene" : "Los turnos marcados ya no tienen"} tornos libres. Elige otro turno u otro día.`
+    : `${turnosSinTorno.length === 1 ? "En el turno marcado" : "En los turnos marcados"} no quedan tornos, pero sí plazas de ${otrosMetodos.join(" o ")}: ${
         incrustado
           ? "cambia el método arriba"
           : metodoFijo
