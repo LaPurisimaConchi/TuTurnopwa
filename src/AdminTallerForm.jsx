@@ -14,7 +14,7 @@ import { ref, get, set, update } from "firebase/database";
 import { dbRealtime } from "./firebase";
 import BotonVolver from "./BotonVolver";
 import EditorTurnos from "./components/EditorTurnos";
-import EditorEdiciones, { ajustarSesiones } from "./components/EditorEdiciones";
+import EditorEdiciones, { ajustarSesiones, edicionVacia } from "./components/EditorEdiciones";
 import { turnosSeSolapan } from "./utils/rangosHora";
 import {
   cargarCategorias,
@@ -184,33 +184,25 @@ export default function AdminTallerForm() {
   const esNuevo = !idEditar;
   const esBono = form.tipoProducto === "bono";
 
-  // Pestañas de la página; la elegida se guarda en la dirección (?tab=horario)
-  const pestanas = [
+  // Pestañas de la página; la elegida se guarda en la dirección (?tab=horario). Un bono y
+  // un monográfico no tienen «Sesiones» (el monográfico las lleva en cada edición), y en el
+  // monográfico «Horario» son sus «Ediciones». La de «Sesiones» se dibuja siempre, plegada
+  // cuando no toca, para que al cambiar de tipo aparezca o desaparezca con animación
+  const esMonograficoForm = !esBono && !!form.monografico;
+  const pestanasDibujadas = [
     ...(!esFijo
       ? [
           ["datos", "Datos"],
           ["pagina", "Página"],
           ["precios", esBono ? "Bono" : "Precio y plazas"],
-          ...(esBono ? [] : [["sesiones", "Sesiones"]]),
-          ["horario", "Horario"],
+          ["sesiones", "Sesiones", esBono || esMonograficoForm],
+          ["horario", esMonograficoForm ? "Ediciones" : "Horario"],
         ]
       : []),
     ["fotos", "Fotos"],
     ["visibilidad", "Visibilidad"],
   ];
-  // Las que se dibujan: también «Sesiones» en un bono, plegada, para que al cambiar entre
-  // taller y bono aparezca o desaparezca con animación en vez de saltar
-  const pestanasDibujadas = !esFijo
-    ? [
-        ["datos", "Datos"],
-        ["pagina", "Página"],
-        ["precios", esBono ? "Bono" : "Precio y plazas"],
-        ["sesiones", "Sesiones", esBono],
-        ["horario", "Horario"],
-        ["fotos", "Fotos"],
-        ["visibilidad", "Visibilidad"],
-      ]
-    : pestanas;
+  const pestanas = pestanasDibujadas.filter(([, , plegada]) => !plegada);
   // Ancho de la pestaña que se pliega (contenido + relleno), para animarlo en píxeles
   const [anchoPlegable, setAnchoPlegable] = useState(110);
   const medirPlegable = useCallback((nodo) => {
@@ -369,14 +361,22 @@ export default function AdminTallerForm() {
     return otras.length ? otras : ["crear_piezas"];
   };
 
-  const cambiarTipoProducto = (tipo) =>
+  // «Qué vas a crear» (solo al crear): taller, taller monográfico (un taller con
+  // `monografico`) o bono
+  const cambiarTipoProducto = (eleccion) => {
+    const tipo = eleccion === "bono" ? "bono" : "taller";
     setForm((prev) => ({
       ...prev,
       tipoProducto: tipo,
+      monografico: eleccion === "monografico",
+      // Un monográfico necesita al menos una edición: sale una ya para rellenar
+      ediciones:
+        eleccion === "monografico" && !prev.ediciones.length ? [edicionVacia(prev.sesionesCurso)] : prev.ediciones,
       requiereCuenta: tipo === "bono" ? true : prev.tipoProducto === "bono" ? false : prev.requiereCuenta,
       modalidad: tipo === "bono" ? "unico" : prev.modalidad,
       grupos: gruposAlCambiarTipo(prev, tipo),
     }));
+  };
 
   const alternarCategoria = (id) => {
     // Al marcar una se quita el aviso de que faltaba
@@ -630,6 +630,9 @@ export default function AdminTallerForm() {
       const sesiones = Math.round(numeroPositivo(form.sesionesCurso));
       if (!(sesiones >= 1 && sesiones <= 30)) {
         return fallo("horario", "Indica cuántas sesiones tiene el curso (de 1 a 30).");
+      }
+      if (!form.ediciones.length) {
+        return fallo("horario", "Añade al menos una edición con sus fechas.");
       }
       for (const [i, edicion] of form.ediciones.entries()) {
         if (edicion.fechas.length !== sesiones || edicion.fechas.some((f) => !f.fecha)) {
@@ -1039,12 +1042,20 @@ export default function AdminTallerForm() {
                   <select
                     id="taller-tipo"
                     className={input}
-                    value={form.tipoProducto}
+                    value={esBono ? "bono" : form.monografico ? "monografico" : "taller"}
                     onChange={(e) => cambiarTipoProducto(e.target.value)}
                   >
                     <option value="taller">Taller</option>
+                    <option value="monografico">Taller monográfico</option>
                     <option value="bono">Bono</option>
                   </select>
+                  {form.monografico && !esBono && (
+                    <p className="text-xs text-tinta-suave mt-1">
+                      Solo en fechas concretas: no tiene horario semanal, se da en ediciones de varias sesiones
+                      (un día puede tener dos), que se reservan enteras. Cuando pasa la primera fecha de la
+                      última edición, el taller se oculta solo.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1569,7 +1580,8 @@ export default function AdminTallerForm() {
                   <Link to="/admin-espacio" className="underline">Espacio</Link>.
                 </p>
               )}
-              {!esBono && (
+              {/* Un monográfico solo se reserva en sus fechas: no hay turnos que abrir */}
+              {!esBono && !form.monografico && (
                 <div className="sm:w-1/2">
                   <label htmlFor="taller-min-grupo" className={label}>
                     Mínimo de personas para habilitar un día
@@ -1580,17 +1592,10 @@ export default function AdminTallerForm() {
                     min="2"
                     max="45"
                     placeholder="5"
-                    className={`${input} disabled:opacity-50 disabled:cursor-not-allowed`}
+                    className={input}
                     value={form.minPersonasGrupo}
-                    disabled={form.monografico}
                     onChange={(e) => cambiar("minPersonasGrupo", e.target.value)}
                   />
-                  {form.monografico && (
-                    <p className="text-xs text-red-600 mt-1">
-                      No aplica a un taller monográfico: solo se reserva en sus fechas
-                      concretas, no hay días que habilitar.
-                    </p>
-                  )}
                   <p className="text-xs text-tinta-suave mt-1">
                     Por defecto 5. Los días en que el taller no se da normalmente se
                     pueden reservar si se juntan al menos estas personas. El mínimo
@@ -1693,16 +1698,7 @@ export default function AdminTallerForm() {
             <section className={seccion + ocultaSi("sesiones")}>
               <h2 className="text-lg font-semibold text-tinta">Sesiones</h2>
 
-              {form.monografico ? (
-                <p className="text-sm text-tinta-suave">
-                  Es un taller monográfico: sus sesiones, con su fecha, su hora y el uso del torno, se
-                  configuran en cada edición, en la pestaña{" "}
-                  <button type="button" className="font-semibold text-terracota underline" onClick={() => setPestana("horario")}>
-                    Horario
-                  </button>
-                  .
-                </p>
-              ) : (
+              {!form.monografico && (
                 <>
                   <div className="sm:w-1/2">
                     <label htmlFor="taller-sesiones" className={label}>Número de sesiones</label>
@@ -1810,24 +1806,6 @@ export default function AdminTallerForm() {
 
           {!esFijo && (
             <section className={seccion + ocultaSi("horario")}>
-              {!esBono && (
-                <label className="flex items-start gap-3 rounded-xl border border-linea bg-crema p-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="-mt-0.5 sm:mt-0"
-                    checked={form.monografico}
-                    onChange={(e) => cambiar("monografico", e.target.checked)}
-                  />
-                  <span className="text-sm">
-                    <strong>Taller monográfico</strong> (solo en fechas concretas)
-                    <span className="block text-xs text-tinta-suave mt-0.5">
-                      No tiene horario semanal: se da en ediciones de varias sesiones (un día puede tener dos), que se
-                      reservan enteras. Cuando pasa la primera fecha de la última edición,
-                      el taller se oculta solo.
-                    </span>
-                  </span>
-                </label>
-              )}
 
               <div className="rounded-xl border border-linea bg-crema p-4 space-y-2">
                 <label htmlFor="taller-duracion" className={label}>

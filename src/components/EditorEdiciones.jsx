@@ -24,6 +24,10 @@ export const ajustarSesiones = (edicion, sesiones) => ({
   fechas: Array.from({ length: sesiones }, (_, i) => edicion.fechas[i] || diaVacio()),
 });
 
+// Una edición nueva, con sus sesiones por rellenar
+export const edicionVacia = (sesiones) =>
+  ajustarSesiones({ id: `ed${Date.now().toString(36)}`, fechas: [] }, Math.max(1, Math.round(Number(sesiones)) || 1));
+
 const input = "border border-gray-300 rounded-xl px-3 py-2 text-base bg-white";
 
 export default function EditorEdiciones({
@@ -74,11 +78,7 @@ export default function EditorEdiciones({
     cambiarSesion(e, d, { duracionHoras: horas, turno: turnoDe(inicioDeTurno(dia.turno), horas) });
   };
 
-  const anadir = () =>
-    onChange([
-      ...ediciones,
-      ajustarSesiones({ id: `ed${Date.now().toString(36)}`, fechas: [] }, sesiones),
-    ]);
+  const anadir = () => onChange([...ediciones, edicionVacia(sesiones)]);
 
   const quitar = (e) => onChange(ediciones.filter((_, i) => i !== e));
 
@@ -86,8 +86,7 @@ export default function EditorEdiciones({
     <div className="space-y-4">
       {ediciones.length === 0 && (
         <p className="text-sm text-tinta-suave">
-          Todavía no hay ediciones. Mientras no haya ninguna con fecha futura, el taller
-          no se ve en la web.
+          Todavía no hay ediciones: añade al menos una para poder guardar el taller.
         </p>
       )}
 
@@ -103,13 +102,16 @@ export default function EditorEdiciones({
                 {primera ? ` · empieza el ${fechaDMA(primera)}` : ""}
                 {pasada && <span className="ml-2 text-xs font-semibold text-tinta-suave">(ya empezó: no se puede reservar)</span>}
               </p>
-              <button
-                type="button"
-                onClick={() => quitar(e)}
-                className="text-xs text-red-700 underline"
-              >
-                Quitar edición
-              </button>
+              {/* Un monográfico necesita al menos una edición */}
+              {ediciones.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => quitar(e)}
+                  className="text-xs text-red-700 underline"
+                >
+                  Quitar edición
+                </button>
+              )}
             </div>
 
             <div className="space-y-2">
