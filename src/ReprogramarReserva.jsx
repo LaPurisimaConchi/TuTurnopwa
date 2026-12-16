@@ -252,22 +252,21 @@ export default function ReprogramarReserva() {
 
               <AvisoDesplegable visible={turnoSinTorno}>{TEXTO_TURNO_SIN_TORNOS}</AvisoDesplegable>
 
+              {/* Justo debajo del turno, como el de los tornos */}
+              <AvisoDesplegable visible={turnoCerrado}>
+                {minimo
+                  ? `Este turno está cerrado: para abrirlo hacen falta al menos ${minimo} personas (tu reserva tiene ${
+                      reserva?.plazas || 1
+                    }). Elige otro turno.`
+                  : "Este turno está cerrado: solo se abre cuando otra reserva llega al mínimo de personas de su taller. Elige otro turno."}
+              </AvisoDesplegable>
+
               <div className="bg-crema border border-linea rounded-xl p-3 text-sm text-tinta">
                 <p>
                   Solo se puede reprogramar <strong>una vez</strong>.{" "}
                   {esBono ? "No se descuenta otra clase del bono ni se cobra nada más." : "El cambio no tiene coste."}
                 </p>
               </div>
-
-              {turnoCerrado && (
-                <p className="text-sm text-red-600 font-medium" role="alert">
-                  {minimo
-                    ? `Este turno está cerrado: para abrirlo hacen falta al menos ${minimo} personas (tu reserva tiene ${
-                        reserva.plazas || 1
-                      }). Elige otro turno.`
-                    : "Este turno está cerrado: solo se abre cuando otra reserva llega al mínimo de personas de su taller. Elige otro turno."}
-                </p>
-              )}
 
               {error && (
                 <p className="text-sm text-red-600" role="alert">
