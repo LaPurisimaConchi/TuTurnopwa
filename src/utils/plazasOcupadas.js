@@ -61,8 +61,11 @@ export function plazasPorMetodo(reservas, fecha, turno = "") {
     const plazas = Number(data.plazas || 1);
     const metodo = normalizarMetodo(data);
 
-    if (metodo === "torno") {
+    // Una sesión de un taller de varias que no usa el torno cuenta como sin torno
+    if (metodo === "torno" && data.tornoSesion !== false) {
       torno += plazas;
+    } else if (metodo === "torno") {
+      modelado += plazas;
     } else if (metodo === "modelado") {
       modelado += plazas;
     }

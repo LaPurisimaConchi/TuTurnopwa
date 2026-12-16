@@ -2,7 +2,7 @@
 // Conversión entre la ficha de un taller en Firebase (clases/{id}) y el
 // formulario del panel admin. Son funciones puras, sin acceso a la base de datos.
 import { edicionesDeClase } from "./monografico";
-import { diasEntreSesionesDe } from "./sesionesTaller";
+import { diasEntreSesionesDe, tornoPorSesionDe } from "./sesionesTaller";
 import { categoriasDe } from "../categoriasDeSiempre";
 import {
   DURACION_POR_DEFECTO_MIN,
@@ -48,6 +48,7 @@ export const FORMULARIO_VACIO = {
   secciones: [],
   sesiones: "1",
   diasEntreSesiones: [], // días mínimos entre sesiones: [entre la 1 y la 2, entre la 2 y la 3…]
+  tornoPorSesion: [], // con el método torno, qué sesiones lo usan: [true, false…]
   modalidad: "metodos",
   metodos: { torno: true, "modelado a mano": true, "decoración con esmaltes": false },
   precios: { torno: "", modelado: "", decoracion: "" },
@@ -180,6 +181,7 @@ export function formularioDesdeClase(id, clase = {}) {
     duracionHoras: horasDesdeMinutos(duracionMin),
     sesiones: String(clase.sesiones || 1),
     diasEntreSesiones: diasEntreSesionesDe(clase).map(String),
+    tornoPorSesion: tornoPorSesionDe(clase, Math.max(Math.round(Number(clase.sesiones)) || 1, 1)),
     modalidad,
     metodos: metodosMarcados,
     precios: {
@@ -303,6 +305,20 @@ export function suplementosDesdeFormulario(lista = []) {
       opciones,
     }));
   return resultado.length ? resultado : null;
+}
+
+// ¿Se puede elegir el torno en este taller? (método torno marcado, con o sin variantes)
+export const formularioConTorno = (form) =>
+  form.tipoProducto !== "bono" &&
+  (form.modalidad === "metodos" || form.modalidad === "variante") &&
+  !!form.metodos?.torno;
+
+// `tornoPorSesion` que se guarda en la ficha: null si no aplica o si todas usan el torno
+export function tornoPorSesionDeFormulario(form) {
+  const sesiones = Math.round(numeroPositivo(form.sesiones));
+  if (form.monografico || !formularioConTorno(form) || !(sesiones > 1 && sesiones <= 30)) return null;
+  const plan = Array.from({ length: sesiones }, (_, i) => form.tornoPorSesion?.[i] !== false);
+  return plan.every(Boolean) ? null : plan;
 }
 
 export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) {
@@ -454,6 +470,9 @@ export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) 
                   Math.min(365, Math.max(1, Math.round(numeroPositivo(form.diasEntreSesiones?.[i])) || 28))
                 )
               : null,
+          // Qué sesiones usan el torno (solo con varias sesiones y el método torno; si
+          // todas lo usan no se guarda: es lo de siempre)
+          tornoPorSesion: tornoPorSesionDeFormulario(form),
           minPersonasGrupo: numeroPositivo(form.minPersonasGrupo)
             ? Math.round(numeroPositivo(form.minPersonasGrupo))
             : null,

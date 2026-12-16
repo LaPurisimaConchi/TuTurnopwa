@@ -22,7 +22,13 @@ import { calcularDiasAbiertos, puedeAbrirDia } from "../src/utils/diasAbiertos.j
 import { conTurnosExtra, limpiarTurno, turnoAbiertoSinMinimo, turnosDelDia, turnosMinimoDeClase } from "../src/utils/turnosFecha.js";
 import { turnosExtraDesde } from "../src/utils/turnosExtra.js";
 import { edicionPorId, edicionReservable, esMonografico } from "../src/utils/monografico.js";
-import { diasEntreSesionesDe, motivoSesionesNoValidas, sesionesDeTaller } from "../src/utils/sesionesTaller.js";
+import {
+  camposTornoSesion,
+  diasEntreSesionesDe,
+  motivoSesionesNoValidas,
+  sesionesDeTaller,
+  tornoPorSesionDe,
+} from "../src/utils/sesionesTaller.js";
 
 const ID = /^[A-Za-z0-9_-]{1,60}$/;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -39,6 +45,8 @@ const RESERVADOS = [
   "reservadaHasta",
   "creadaEnMs",
   "incluyeTorno",
+  "tornoSesion",
+  "tornoSesiones",
   "sobreaforo",
   "codigoReserva",
   "pagoAdmin",
@@ -400,7 +408,14 @@ export async function reservarConAforo(db, uid, claseId, items, { edicionId = ""
     const cerrado = await motivoDiaCerrado({ clase, fecha, turno, plazas, fechasHabilitadas, diasAbiertos });
     if (cerrado) return fallo(409, cerrado, { codigo: "dia_cerrado", fecha, turno });
 
-    const torno = item.torno === true || reservaUsaTorno(metodo);
+    // En un taller de varias sesiones, la ficha dice qué sesiones usan el torno (la
+    // reserva guarda el plan para las siguientes: src/utils/sesionesTaller.js)
+    const conTorno = item.torno === true || reservaUsaTorno(metodo);
+    const camposTorno =
+      numSesiones > 1
+        ? camposTornoSesion(tornoPorSesionDe(clase, numSesiones), Number(item.reserva.sesionCurso) || 1, conTorno)
+        : { incluyeTorno: conTorno };
+    const torno = camposTorno.incluyeTorno;
     const carpeta = metodo
       ? `reservas/${rutaTaller}/${fecha}/${turno}/${metodo}`
       : `reservas/${rutaTaller}/${fecha}/${turno}`;
@@ -426,7 +441,7 @@ export async function reservarConAforo(db, uid, claseId, items, { edicionId = ""
         orderId,
         estado: "Pendiente",
         estadoPago: "pendiente",
-        incluyeTorno: torno,
+        ...camposTorno,
         creadaEnMs,
         reservadaHasta,
       },

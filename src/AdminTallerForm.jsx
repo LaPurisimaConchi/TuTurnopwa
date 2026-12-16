@@ -34,6 +34,7 @@ import {
   FORMULARIO_VACIO,
   GRUPO_BONOS,
   construirFicha,
+  formularioConTorno,
   formularioDesdeClase,
   generarId,
   leerTurnos,
@@ -138,6 +139,7 @@ const ICONOS_PESTANAS = {
   datos: "notas",
   pagina: "pagina",
   precios: "euro",
+  sesiones: "repetir",
   horario: "calendario",
   fotos: "camara",
   visibilidad: "ojo",
@@ -189,6 +191,7 @@ export default function AdminTallerForm() {
           ["datos", "Datos"],
           ["pagina", "Página"],
           ["precios", esBono ? "Bono" : "Precio y plazas"],
+          ...(esBono ? [] : [["sesiones", "Sesiones"]]),
           ["horario", "Horario"],
         ]
       : []),
@@ -205,6 +208,17 @@ export default function AdminTallerForm() {
     setSearchParams(nuevos, { replace: true });
   };
   const ocultaSi = (clave) => (pestana === clave ? "" : " hidden");
+
+  // Pestaña «Sesiones»: número de sesiones, días entre ellas y qué sesiones usan el torno
+  const numSesiones = Math.round(Number(form.sesiones));
+  const conTornoSesiones = formularioConTorno(form);
+  const cambiarTornoSesion = (indice, valor) =>
+    setForm((prev) => {
+      const total = Math.round(Number(prev.sesiones));
+      const lista = Array.from({ length: total }, (_, j) => prev.tornoPorSesion?.[j] !== false);
+      lista[indice] = valor;
+      return { ...prev, tornoPorSesion: lista };
+    });
 
   const todasLasCategorias = categorias;
   // Los bonos van siempre en su categoría y pueden marcar otras; los talleres, solo las demás
@@ -1098,61 +1112,6 @@ export default function AdminTallerForm() {
                 />
               </div>
 
-              {!esBono && (
-                <div className="sm:w-1/2">
-                  <label htmlFor="taller-sesiones" className={label}>Sesiones</label>
-                  <input
-                    id="taller-sesiones"
-                    type="number"
-                    min="1"
-                    className={input}
-                    value={form.sesiones}
-                    onChange={(e) => cambiar("sesiones", e.target.value)}
-                  />
-                  <p className="text-xs text-tinta-suave mt-1">
-                    Con 2 o más, el cliente puede reservar todas las sesiones de una vez
-                    (cada una en su día) o solo la primera y el resto más adelante.
-                  </p>
-                </div>
-              )}
-
-              {!esBono && !form.monografico && Math.round(Number(form.sesiones)) > 1 && Math.round(Number(form.sesiones)) <= 30 && (
-                <div>
-                  <p className={label}>Tiempo mínimo entre sesiones (días)</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
-                    {Array.from({ length: Math.round(Number(form.sesiones)) - 1 }, (_, i) => i).map((i) => (
-                      <div key={i}>
-                        <label htmlFor={`taller-dias-sesiones-${i}`} className="block text-xs text-tinta-suave mb-1">
-                          Entre la sesión {i + 1} y la {i + 2}
-                        </label>
-                        <input
-                          id={`taller-dias-sesiones-${i}`}
-                          type="number"
-                          min="1"
-                          max="365"
-                          className={input}
-                          value={form.diasEntreSesiones?.[i] ?? "28"}
-                          onChange={(e) =>
-                            setForm((prev) => {
-                              const dias = Array.from(
-                                { length: Math.round(Number(prev.sesiones)) - 1 },
-                                (_, j) => prev.diasEntreSesiones?.[j] ?? "28"
-                              );
-                              dias[i] = e.target.value;
-                              return { ...prev, diasEntreSesiones: dias };
-                            })
-                          }
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <p className="text-xs text-tinta-suave mt-1">
-                    Cada sesión tiene que caer al menos esos días después de la anterior. Por defecto 28
-                    (4 semanas). Antes de reservar la siguiente sesión, la persona tendrá que hablar con el taller
-                    para confirmar que todo está listo.
-                  </p>
-                </div>
-              )}
             </section>
           )}
 
@@ -1647,6 +1606,125 @@ export default function AdminTallerForm() {
                     Incluye clases de decoración
                   </label>
                 </div>
+              )}
+            </section>
+          )}
+
+          {!esFijo && !esBono && (
+            <section className={seccion + ocultaSi("sesiones")}>
+              <h2 className="text-lg font-semibold text-tinta">Sesiones</h2>
+
+              {form.monografico ? (
+                <p className="text-sm text-tinta-suave">
+                  Es un taller monográfico: sus sesiones, con su fecha, su hora y el uso del torno, se
+                  configuran en cada edición, en la pestaña{" "}
+                  <button type="button" className="font-semibold text-terracota underline" onClick={() => setPestana("horario")}>
+                    Horario
+                  </button>
+                  .
+                </p>
+              ) : (
+                <>
+                  <div className="sm:w-1/2">
+                    <label htmlFor="taller-sesiones" className={label}>Número de sesiones</label>
+                    <input
+                      id="taller-sesiones"
+                      type="number"
+                      min="1"
+                      max="30"
+                      className={input}
+                      value={form.sesiones}
+                      onChange={(e) => cambiar("sesiones", e.target.value)}
+                    />
+                    <p className="text-xs text-tinta-suave mt-1">
+                      Con 2 o más, el cliente reserva ahora la primera sesión y las siguientes más adelante,
+                      desde su perfil, cuando pasen los días mínimos.
+                    </p>
+                  </div>
+
+                  {numSesiones > 1 && numSesiones <= 30 && (
+                    <div className="space-y-2">
+                      <div
+                        className={`hidden sm:grid gap-3 px-3 text-xs font-semibold text-tinta-suave ${
+                          conTornoSesiones ? "sm:grid-cols-[6rem_9rem_1fr]" : "sm:grid-cols-[6rem_1fr]"
+                        }`}
+                      >
+                        <span>Sesión</span>
+                        {conTornoSesiones && <span>Torno</span>}
+                        <span>Días mínimos hasta la siguiente</span>
+                      </div>
+                      {Array.from({ length: numSesiones }, (_, i) => i).map((i) => (
+                        <div
+                          key={i}
+                          className={`grid grid-cols-1 gap-2 sm:gap-3 items-center rounded-xl border border-linea px-3 py-2 ${
+                            conTornoSesiones ? "sm:grid-cols-[6rem_9rem_1fr]" : "sm:grid-cols-[6rem_1fr]"
+                          }`}
+                        >
+                          <span className="font-semibold text-sm text-tinta">Sesión {i + 1}</span>
+                          {conTornoSesiones && (
+                            <label className="flex items-center gap-2 text-sm">
+                              <input
+                                type="checkbox"
+                                checked={form.tornoPorSesion?.[i] !== false}
+                                onChange={(e) => cambiarTornoSesion(i, e.target.checked)}
+                              />
+                              Usa el torno
+                            </label>
+                          )}
+                          {i < numSesiones - 1 ? (
+                            <div className="flex items-center gap-2">
+                              <input
+                                id={`taller-dias-sesiones-${i}`}
+                                type="number"
+                                min="1"
+                                max="365"
+                                className={input + " max-w-[7rem]"}
+                                value={form.diasEntreSesiones?.[i] ?? "28"}
+                                onChange={(e) =>
+                                  setForm((prev) => {
+                                    const dias = Array.from(
+                                      { length: Math.round(Number(prev.sesiones)) - 1 },
+                                      (_, j) => prev.diasEntreSesiones?.[j] ?? "28"
+                                    );
+                                    dias[i] = e.target.value;
+                                    return { ...prev, diasEntreSesiones: dias };
+                                  })
+                                }
+                                aria-label={`Días mínimos entre la sesión ${i + 1} y la ${i + 2}`}
+                              />
+                              <span className="text-xs text-tinta-suave">días hasta la sesión {i + 2}</span>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-tinta-suave">Última sesión</span>
+                          )}
+                        </div>
+                      ))}
+                      <p className="text-xs text-tinta-suave">
+                        Cada sesión tiene que caer al menos esos días después de la anterior. Por defecto 28
+                        (4 semanas). Antes de reservar la siguiente sesión, la persona tendrá que hablar con el
+                        taller para confirmar que todo está listo.
+                      </p>
+                      {conTornoSesiones ? (
+                        <p className="text-xs text-tinta-suave">
+                          Si el cliente elige torno, las sesiones sin marcar no ocupan torno: no cuentan en el
+                          límite de plazas de torno del turno. El precio no cambia. Las reservas ya hechas
+                          conservan el reparto con el que se reservaron.
+                          {Array.from({ length: numSesiones }, (_, j) => form.tornoPorSesion?.[j] !== false).some(Boolean)
+                            ? ""
+                            : " Ahora ninguna sesión usa el torno."}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-tinta-suave">
+                          Para elegir en qué sesiones se usa el torno, activa el método torno en la pestaña{" "}
+                          <button type="button" className="font-semibold text-terracota underline" onClick={() => setPestana("precios")}>
+                            {"«Precio y plazas»"}
+                          </button>
+                          .
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </section>
           )}

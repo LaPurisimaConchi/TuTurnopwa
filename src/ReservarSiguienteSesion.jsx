@@ -101,7 +101,10 @@ export default function ReservarSiguienteSesion() {
   });
 
   // Plazas libres del turno elegido (las mismas que reservó la primera sesión)
-  const esTorno = /torno/i.test(claseConfig?.modalidad || "");
+  // ¿Ocupa torno esta sesión? Lo dice el servidor (método de la reserva y, si el taller lo
+  // reparte por sesiones, el de esta sesión); sin el dato, la modalidad de la ficha
+  const esTorno =
+    typeof pendiente?.torno === "boolean" ? pendiente.torno : /torno/i.test(claseConfig?.modalidad || "");
   const plazasReserva = Number(pendiente?.plazas || 1);
   // Un turno azul solo se reserva si esta reserva llega al mínimo de personas del taller
   const minHabilitar = minPersonasHabilitar(claseConfig || {});

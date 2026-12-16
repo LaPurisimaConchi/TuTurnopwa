@@ -59,3 +59,57 @@ export function motivoSesionesNoValidas(sesiones, dias = []) {
   }
   return "";
 }
+
+// --- Torno en cada sesión ---------------------------------------------------------
+// En un taller de varias sesiones con el método torno, la ficha puede decir qué sesiones
+// usan el torno (`tornoPorSesion`: [true, false, true…], pestaña «Sesiones» del panel).
+// Sin el campo, o en lo que falte, la sesión lo usa (como antes de existir el ajuste).
+// Al reservar, la primera sesión guarda el plan en la reserva (`tornoSesiones`) y las
+// siguientes lo copian: cambiar la ficha después no cambia las reservas ya hechas.
+// Una sesión que no usa el torno guarda `tornoSesion: false` (e `incluyeTorno: false`):
+// sigue siendo del método torno (precio, carpeta), pero no cuenta en el tope de tornos.
+
+const listaDe = (valor) =>
+  Array.isArray(valor) ? valor : valor && typeof valor === "object" ? Object.values(valor) : [];
+
+// Plan de la ficha: un booleano por sesión
+export function tornoPorSesionDe(clase = {}, sesiones = 0) {
+  const total = sesiones || sesionesDeTaller(clase);
+  const guardado = listaDe(clase.tornoPorSesion);
+  return Array.from({ length: total }, (_, i) => guardado[i] !== false);
+}
+
+// ¿Usa el torno la sesión `numero` (1, 2…) según un plan? Sin plan, sí.
+export function sesionUsaTorno(plan, numero = 1) {
+  return listaDe(plan)[Math.max(Number(numero) || 1, 1) - 1] !== false;
+}
+
+// Plan de una reserva: el que guardó al reservarse o, si no tiene, el de la ficha
+export function planTornoDe(reserva = {}, clase = null, sesiones = 0) {
+  const guardado = listaDe(reserva.tornoSesiones);
+  if (guardado.length) return guardado.map((v) => v !== false);
+  return clase ? tornoPorSesionDe(clase, sesiones) : [];
+}
+
+// Campos de torno de la reserva de una sesión. `conTorno`: el método elegido es el torno.
+export function camposTornoSesion(plan, numero, conTorno) {
+  if (!conTorno) return { incluyeTorno: false };
+  const lista = listaDe(plan).map((v) => v !== false);
+  const usa = sesionUsaTorno(lista, numero);
+  return {
+    incluyeTorno: usa,
+    ...(lista.length > 1 ? { tornoSesiones: lista } : {}),
+    ...(usa ? {} : { tornoSesion: false }),
+  };
+}
+
+// Sesiones que usan el torno, para los textos: «la sesión 1», «las sesiones 1 y 3»,
+// «ninguna sesión». Vacío si todas lo usan (o si es de una sola sesión).
+export function textoSesionesConTorno(plan) {
+  const lista = listaDe(plan).map((v) => v !== false);
+  const con = lista.map((v, i) => (v ? i + 1 : 0)).filter(Boolean);
+  if (lista.length < 2 || con.length === lista.length) return "";
+  if (!con.length) return "ninguna sesión";
+  if (con.length === 1) return `la sesión ${con[0]}`;
+  return `las sesiones ${con.slice(0, -1).join(", ")} y ${con[con.length - 1]}`;
+}

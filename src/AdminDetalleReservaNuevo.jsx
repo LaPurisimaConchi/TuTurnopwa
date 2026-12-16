@@ -1097,6 +1097,8 @@ useEffect(() => {
             <span style={styles.resumenValor}>
               {plazasReserva}
               {mostrarMetodo ? ` · ${reserva.metodo}` : ""}
+              {/* Taller de varias sesiones con torno: esta sesión no ocupa torno */}
+              {reserva.tornoSesion === false ? " (esta sesión sin torno)" : ""}
             </span>
           </div>
           {reserva.nombreTipoPieza && (
