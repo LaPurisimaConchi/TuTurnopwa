@@ -8,6 +8,7 @@ import { getAuth, onAuthStateChanged } from "firebase/auth";
 import { ref, get } from "firebase/database";
 import { dbRealtime } from "./firebase";
 import { cargarFranja } from "./utils/disponibilidad";
+import { minPersonasHabilitar } from "./catalogoBase";
 import { plazasLibresFranja } from "./utils/aforo";
 import { useConfigEspacio } from "./configuracionEspacio";
 import { estadoDiaTaller, useClaseConTurnosExtra, useContextoReserva, useDiaDeReserva } from "./utils/turnosTaller";
@@ -88,17 +89,23 @@ export default function ReservarSiguienteSesion() {
   const disponible = pendiente?.fechaDisponible || "";
   const yaSePuede = !!pendiente && (!disponible || !hoy || hoy >= disponible);
 
-  const { turnosDisponibles, fechaHabilitadaManual, fechaBloqueada, diaNoDisponible } = useDiaDeReserva({
+  // Con `permiteAbrir`, los turnos que piden el mínimo de personas y siguen cerrados salen
+  // en azul (como en la reserva del taller): se abren si esta reserva llega al mínimo
+  const { turnosDisponibles, turnosMinimo, fechaHabilitadaManual, fechaBloqueada, diaNoDisponible } = useDiaDeReserva({
     clase: claseTurnos,
     fecha,
     fechasBloqueadas,
     fechasHabilitadas,
+    permiteAbrir: true,
     diasAbiertos,
   });
 
   // Plazas libres del turno elegido (las mismas que reservó la primera sesión)
   const esTorno = /torno/i.test(claseConfig?.modalidad || "");
   const plazasReserva = Number(pendiente?.plazas || 1);
+  // Un turno azul solo se reserva si esta reserva llega al mínimo de personas del taller
+  const minHabilitar = minPersonasHabilitar(claseConfig || {});
+  const turnoCerrado = !!turno && turnosMinimo.includes(turno) && plazasReserva < minHabilitar;
   const plazasQuedan = plazasLibresFranja(
     ocupadas,
     {
@@ -127,7 +134,8 @@ export default function ReservarSiguienteSesion() {
     return !!sitio && sitio.reservables < plazasReserva;
   };
   const sinTornoEn = (f, t) => esTorno && noCabe(f, t) && (libresFranja(f, t)?.reservables ?? 0) >= plazasReserva;
-  const turnosLlenos = fecha ? turnosDisponibles.filter((t) => noCabe(fecha, t)) : [];
+  const turnosDelDia = turnosDisponibles; // los azules incluidos, en el orden del horario
+  const turnosLlenos = fecha ? turnosDelDia.filter((t) => noCabe(fecha, t)) : [];
   const turnosSinTornoDelDia = turnosLlenos.filter((t) => sinTornoEn(fecha, t));
   const turnoSinTorno = !!turno && (turnosSinTornoDelDia.includes(turno) || (plazasListas && plazasQuedan < plazasReserva && faltanTornos));
 
@@ -281,7 +289,7 @@ export default function ReservarSiguienteSesion() {
                     setTurno("");
                   }}
                   estadoDia={(iso) =>
-                    estadoDiaTaller({ clase: claseTurnos, fecha: iso, fechasBloqueadas, fechasHabilitadas, diasAbiertos, completo: noCabe })
+                    estadoDiaTaller({ clase: claseTurnos, fecha: iso, fechasBloqueadas, fechasHabilitadas, permiteAbrir: true, diasAbiertos, completo: noCabe })
                   }
                   cargando={!contextoCargado}
                   fechaBloqueada={fechaBloqueada}
@@ -302,7 +310,9 @@ export default function ReservarSiguienteSesion() {
                 etiqueta="Selecciona el turno:"
                 value={turno}
                 onChange={setTurno}
-                turnos={turnosDisponibles}
+                turnos={turnosDelDia}
+                turnosMinimo={turnosMinimo}
+                minimo={minHabilitar}
                 turnosCompletos={turnosLlenos}
                 turnosSinTorno={turnosSinTornoDelDia}
                 turnosSeleccionables={turnosSinTornoDelDia}
@@ -311,6 +321,10 @@ export default function ReservarSiguienteSesion() {
               />
 
               <AvisoDesplegable visible={turnoSinTorno}>{TEXTO_TURNO_SIN_TORNOS}</AvisoDesplegable>
+
+              <AvisoDesplegable visible={turnoCerrado}>
+                {`Este turno está cerrado: para abrirlo hacen falta al menos ${minHabilitar} personas (tu reserva tiene ${plazasReserva}). Elige otro turno.`}
+              </AvisoDesplegable>
 
               {!!turno && errorPlazas && (
                 <p className="text-sm text-red-600" role="alert">
@@ -348,6 +362,7 @@ export default function ReservarSiguienteSesion() {
                   !fecha ||
                   !turno ||
                   turnoSinTorno ||
+                  turnoCerrado ||
                   !!fechaBloqueada ||
                   diaNoDisponible ||
                   !plazasListas ||
