@@ -25,6 +25,7 @@ import { edicionPorId, edicionReservable, esMonografico } from "../src/utils/mon
 import {
   camposTornoSesion,
   diasEntreSesionesDe,
+  fichaDeSesion,
   motivoSesionesNoValidas,
   sesionesDeTaller,
   tornoPorSesionDe,
@@ -405,7 +406,9 @@ export async function reservarConAforo(db, uid, claseId, items, { edicionId = ""
 
     // Día sin horario del taller: solo se reserva si ya está abierto por otra reserva o
     // si esta llega al mínimo de personas del taller (y entonces lo abre)
-    const cerrado = await motivoDiaCerrado({ clase, fecha, turno, plazas, fechasHabilitadas, diasAbiertos });
+    // Cada sesión con sus turnos (si dura distinto que la primera, con su propia hora de fin)
+    const claseSesion = numSesiones > 1 ? fichaDeSesion(clase, Number(item.reserva.sesionCurso) || 1) : clase;
+    const cerrado = await motivoDiaCerrado({ clase: claseSesion, fecha, turno, plazas, fechasHabilitadas, diasAbiertos });
     if (cerrado) return fallo(409, cerrado, { codigo: "dia_cerrado", fecha, turno });
 
     // En un taller de varias sesiones, la ficha dice qué sesiones usan el torno (la

@@ -158,7 +158,8 @@ const comoLista = (valor) =>
 // horas, y mientras exista una, la ficha pública no repite la duración generada.
 export const esSeccionDuracion = (seccion) => /duraci[oó]n/i.test(String(seccion?.titulo || ""));
 
-// Texto de la duración para la ficha pública: «3 horas», «2 sesiones de 3 horas». En un
+// Texto de la duración para la ficha pública: «3 horas», «2 sesiones de 3 horas» (o, si duran
+// distinto, «2 sesiones: la 1.ª de 3 horas y la 2.ª de 2 horas»). En un
 // monográfico, cada sesión lleva su turno: si todas duran igual se dice, si no solo cuántas son.
 // "" si la ficha no tiene duración guardada (las anteriores se quedan con su texto de siempre).
 export function resumenDuracion(clase = {}) {
@@ -177,6 +178,16 @@ export function resumenDuracion(clase = {}) {
     minutos = duraciones.size === 1 ? [...duraciones][0] : 0;
   } else if (!minutos) {
     return "";
+  }
+
+  // Sesiones de distinta duración (`duracionesSesiones`): «3 sesiones: la 1.ª de 3 horas, …»
+  if (!monografico && sesiones > 1) {
+    const guardadas = comoLista(clase.duracionesSesiones);
+    const lista = Array.from({ length: sesiones }, (_, i) => (i === 0 ? minutos : duracionValida(guardadas[i]) || minutos));
+    if (new Set(lista).size > 1) {
+      const partes = lista.map((m, i) => `la ${i + 1}.ª de ${textoDuracion(m)}`);
+      return `${sesiones} sesiones: ${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}`;
+    }
   }
 
   const base = textoDuracion(minutos);

@@ -18,6 +18,7 @@ import { esReservaValida, normalizarMetodo } from "../src/utils/plazasOcupadas.j
 import {
   camposTornoSesion,
   diasEntreSesionesDe,
+  fichaDeSesion,
   planTornoDe,
   sesionUsaTorno,
   sesionesDeTaller,
@@ -183,7 +184,9 @@ export async function reservarSiguienteSesion(db, uid, { orderId, fecha, turno }
   const fechasHabilitadas = habilitadasSnap.exists() ? habilitadasSnap.val() || {} : {};
   const turnosExtra = turnosExtraDesde(extrasSnap.val() || {}, hoyMadrid());
   // La ficha con sus turnos extra (los creados desde el panel para fechas concretas)
-  const clase = claseSnap.exists() ? conTurnosExtra(claseSnap.val(), turnosExtra[origen.claseId]) : null;
+  const claseTaller = claseSnap.exists() ? conTurnosExtra(claseSnap.val(), turnosExtra[origen.claseId]) : null;
+  // Los turnos de esta sesión: si dura distinto que la primera, con su propia hora de fin
+  const clase = fichaDeSesion(claseTaller, (Number(origen.sesionCurso) || 1) + 1);
 
   // El turno tiene que existir ese día y, si pide el mínimo de personas, estar abierto
   // o que esta reserva llegue a él (como al reservar la primera sesión)

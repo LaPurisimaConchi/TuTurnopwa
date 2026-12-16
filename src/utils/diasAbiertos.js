@@ -15,6 +15,7 @@
 // abre además los turnos marcados que caben en sus franjas (`turnoAbiertoSinMinimo`).
 import { minPersonasHabilitar } from "../catalogoBase.js";
 import { recorrerOcupacion } from "./aforo.js";
+import { fichaDeSesion } from "./sesionesTaller.js";
 import {
   abreDias,
   conTurnosExtra,
@@ -61,9 +62,11 @@ export function calcularDiasAbiertos({
 }) {
   const dias = {};
   const conExtras = new Map();
-  const claseDe = (id) => {
-    if (!conExtras.has(id)) conExtras.set(id, conTurnosExtra(clases?.[id], turnosExtra?.[id]));
-    return conExtras.get(id);
+  // Con la sesión: una sesión que dura distinto tiene sus propios turnos (fichaDeSesion)
+  const claseDe = (id, sesion = 1) => {
+    const clave = `${id}|${sesion}`;
+    if (!conExtras.has(clave)) conExtras.set(clave, fichaDeSesion(conTurnosExtra(clases?.[id], turnosExtra?.[id]), sesion));
+    return conExtras.get(clave);
   };
 
   recorrerOcupacion(
@@ -71,7 +74,7 @@ export function calcularDiasAbiertos({
     grupos,
     (e) => {
       if (!e.claseId) return;
-      const clase = claseDe(e.claseId);
+      const clase = claseDe(e.claseId, e.sesion);
       if (!abreDias(clase) || e.plazas < minPersonasHabilitar(clase)) return;
 
       const franja = limpiarTurno(e.turno);

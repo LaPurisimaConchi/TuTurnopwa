@@ -42,10 +42,12 @@ import SesionExtraReserva from "./components/SesionExtraReserva";
 import {
   diasEntreSesionesDe,
   fechaMinimaSiguiente,
+  fichaDeSesion,
   sesionUsaTorno,
   sesionesDeTaller,
   sumarDias,
   textoDias,
+  textoDuracionesSesiones,
   textoSesionesConTorno,
   tornoPorSesionDe,
 } from "./utils/sesionesTaller";
@@ -792,6 +794,7 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
                 {textoDias(diasEntreSesiones[0])} después de la primera, y antes deberás contactar con el
                 taller para confirmar que todo está listo para la siguiente sesión.
               </p>
+              {textoDuracionesSesiones(clase) && <p className="mt-1">Duración: {textoDuracionesSesiones(clase)}.</p>}
               {textoTornoSesiones && metodos.some((m) => m.id === "torno") && (
                 <p className="mt-1">
                   Con torno, el torno se usa en {textoTornoSesiones}; el resto de sesiones son sin torno.
@@ -909,7 +912,7 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
                   <SesionExtraReserva
                     key={`${i}-${anterior}`}
                     numero={i + 2}
-                    clase={claseTurnos}
+                    clase={fichaDeSesion(claseTurnos, i + 2)}
                     desde={fechaMinimaSiguiente(anterior, diasEntreSesiones[i])}
                     fecha={extraDe(i).fecha}
                     turno={extraDe(i).turno}

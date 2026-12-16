@@ -29,6 +29,7 @@ import {
 } from "../src/utils/estadoBono.js";
 import { turnoYaEmpezado, turnosElegibles } from "../src/utils/cambioFecha.js";
 import { esMonografico } from "../src/utils/monografico.js";
+import { fichaDeSesion } from "../src/utils/sesionesTaller.js";
 
 const ID = /^[A-Za-z0-9_-]{1,60}$/;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -274,7 +275,8 @@ export async function canjearTarjeta(db, uid, { codigo, orderId, bono } = {}) {
         clasesCache[id] = snap.exists() ? conTurnosExtra(snap.val(), turnosExtra[id]) : null;
       }
       const cerrado = await motivoDiaCerrado({
-        clase: clasesCache[id],
+        // Con los turnos de su sesión (una sesión puede durar distinto que la primera)
+        clase: fichaDeSesion(clasesCache[id], Number(reserva.sesionCurso) || 1),
         fecha: String(reserva.fecha || ""),
         turno: String(reserva.turno || ""),
         plazas: Number(reserva.plazas || 1),

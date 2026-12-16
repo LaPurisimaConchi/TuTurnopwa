@@ -2,7 +2,7 @@
 // Conversión entre la ficha de un taller en Firebase (clases/{id}) y el
 // formulario del panel admin. Son funciones puras, sin acceso a la base de datos.
 import { edicionesDeClase } from "./monografico";
-import { diasEntreSesionesDe, tornoPorSesionDe } from "./sesionesTaller";
+import { diasEntreSesionesDe, duracionesSesionesDe, tornoPorSesionDe } from "./sesionesTaller";
 import { categoriasDe } from "../categoriasDeSiempre";
 import {
   DURACION_POR_DEFECTO_MIN,
@@ -49,6 +49,7 @@ export const FORMULARIO_VACIO = {
   sesiones: "1",
   diasEntreSesiones: [], // días mínimos entre sesiones: [entre la 1 y la 2, entre la 2 y la 3…]
   tornoPorSesion: [], // con el método torno, qué sesiones lo usan: [true, false…]
+  duracionesSesiones: [], // horas de cada sesión ("3", "2.5"…); la 1 es `duracionHoras`
   modalidad: "metodos",
   metodos: { torno: true, "modelado a mano": true, "decoración con esmaltes": false },
   precios: { torno: "", modelado: "", decoracion: "" },
@@ -182,6 +183,10 @@ export function formularioDesdeClase(id, clase = {}) {
     sesiones: String(clase.sesiones || 1),
     diasEntreSesiones: diasEntreSesionesDe(clase).map(String),
     tornoPorSesion: tornoPorSesionDe(clase, Math.max(Math.round(Number(clase.sesiones)) || 1, 1)),
+    // Una por sesión (la primera es `duracionHoras`)
+    duracionesSesiones: duracionesSesionesDe(clase, Math.max(Math.round(Number(clase.sesiones)) || 1, 1)).map(
+      (minutos, i) => (i > 0 ? horasDesdeMinutos(minutos) : "")
+    ),
     modalidad,
     metodos: metodosMarcados,
     precios: {
@@ -319,6 +324,17 @@ export function tornoPorSesionDeFormulario(form) {
   if (form.monografico || !formularioConTorno(form) || !(sesiones > 1 && sesiones <= 30)) return null;
   const plan = Array.from({ length: sesiones }, (_, i) => form.tornoPorSesion?.[i] !== false);
   return plan.every(Boolean) ? null : plan;
+}
+
+// `duracionesSesiones` que se guarda en la ficha (minutos; la primera, la del taller): null si
+// no aplica o si todas duran lo mismo. Una casilla vacía o no válida dura como la primera.
+export function duracionesSesionesDeFormulario(form, duracionMinutos) {
+  const sesiones = Math.round(numeroPositivo(form.sesiones));
+  if (form.monografico || form.tipoProducto === "bono" || !(sesiones > 1 && sesiones <= 30)) return null;
+  const lista = Array.from({ length: sesiones }, (_, i) =>
+    i === 0 ? duracionMinutos : minutosDesdeHoras(form.duracionesSesiones?.[i]) || duracionMinutos
+  );
+  return lista.every((m) => m === duracionMinutos) ? null : lista;
 }
 
 export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) {
@@ -473,6 +489,8 @@ export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) 
           // Qué sesiones usan el torno (solo con varias sesiones y el método torno; si
           // todas lo usan no se guarda: es lo de siempre)
           tornoPorSesion: tornoPorSesionDeFormulario(form),
+          // Duración de cada sesión (solo si alguna dura distinto que la primera)
+          duracionesSesiones: duracionesSesionesDeFormulario(form, duracionMinutos),
           minPersonasGrupo: numeroPositivo(form.minPersonasGrupo)
             ? Math.round(numeroPositivo(form.minPersonasGrupo))
             : null,

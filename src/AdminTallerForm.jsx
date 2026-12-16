@@ -251,9 +251,42 @@ export default function AdminTallerForm() {
   };
   const ocultaSi = (clave) => (pestana === clave ? "" : " hidden");
 
+  // La pestaña elegida se centra en la barra si no caben todas (en móvil): se desplaza solo
+  // la barra, no la página
+  useEffect(() => {
+    const barra = barraPestanas.current;
+    const boton = barra?.querySelector('[role="tab"][aria-selected="true"]');
+    if (!barra || !boton || barra.scrollWidth <= barra.clientWidth) return;
+    const reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    barra.scrollTo({
+      left:
+        barra.scrollLeft +
+        (boton.getBoundingClientRect().left - barra.getBoundingClientRect().left) -
+        (barra.clientWidth - boton.offsetWidth) / 2,
+      behavior: reducido ? "auto" : "smooth",
+    });
+  }, [pestana, cargando]);
+
   // Pestaña «Sesiones»: número de sesiones, días entre ellas y qué sesiones usan el torno
   const numSesiones = Math.round(Number(form.sesiones));
   const conTornoSesiones = formularioConTorno(form);
+  // Filas de la tabla (al menos una: la duración del taller va en ella) y sus columnas
+  const filasSesiones = numSesiones >= 1 && numSesiones <= 30 ? numSesiones : 1;
+  const tornoEnTabla = conTornoSesiones && filasSesiones > 1;
+  const columnasSesiones = tornoEnTabla
+    ? "sm:grid-cols-[6rem_10rem_9rem_1fr]"
+    : filasSesiones > 1
+    ? "sm:grid-cols-[6rem_10rem_1fr]"
+    : "sm:grid-cols-[6rem_1fr]";
+  // Duración de una sesión (horas); sin tocar = la de la sesión 1
+  const cambiarDuracionSesion = (indice, valor) =>
+    setForm((prev) => {
+      const total = Math.round(Number(prev.sesiones));
+      // Las que no se han tocado siguen sin valor (duran como la primera)
+      const lista = Array.from({ length: total }, (_, j) => prev.duracionesSesiones?.[j]);
+      lista[indice] = valor;
+      return { ...prev, duracionesSesiones: lista };
+    });
   const cambiarTornoSesion = (indice, valor) =>
     setForm((prev) => {
       const total = Math.round(Number(prev.sesiones));
@@ -619,6 +652,29 @@ export default function AdminTallerForm() {
       return fallo("horario", "El mínimo de personas para habilitar un día debe estar entre 2 y 45.");
     }
 
+    // Duración de cada sesión (sin tocar = la de la primera): tiene que valer y no hacer que un
+    // turno del horario acabe pasada la medianoche
+    if (!esBono && !form.monografico && Math.round(Number(form.sesiones)) > 1) {
+      for (let i = 1; i < Math.round(Number(form.sesiones)); i += 1) {
+        // Sin tocar dura como la primera; borrada hay que rellenarla
+        if (form.duracionesSesiones?.[i] === undefined) continue;
+        const minutos = minutosDesdeHoras(form.duracionesSesiones[i]);
+        if (!minutos) {
+          return fallo(
+            "sesiones",
+            `La duración de la sesión ${i + 1} debe estar entre ${textoDuracion(DURACION_MIN)} y ${textoDuracion(DURACION_MAX)}.`
+          );
+        }
+        const pasadas = horasInvalidas(form.horarios, minutos);
+        if (pasadas.length) {
+          return fallo(
+            "sesiones",
+            `Con ${textoDuracion(minutos)}, la sesión ${i + 1} acabaría pasada la medianoche en el turno de las ${pasadas[0]}.`
+          );
+        }
+      }
+    }
+
     if (!duracionMin) {
       return fallo(
         !esBono && !form.monografico ? "sesiones" : "horario",
@@ -901,37 +957,9 @@ export default function AdminTallerForm() {
   // Duración de cada sesión: en «Sesiones» para un taller normal; en «Horario» (o
   // «Ediciones») para un bono o un monográfico, que no tienen esa pestaña
   const duracionEnSesiones = !esBono && !form.monografico;
-  const bloqueDuracion = (
-              <div className="rounded-xl border border-linea bg-crema p-4 space-y-2">
-                <label htmlFor="taller-duracion" className={label}>
-                  {esBono
-                    ? "Duración de cada clase (horas)"
-                    : Number(form.sesiones) > 1 || form.monografico
-                    ? "Duración de cada sesión (horas)"
-                    : "Duración del taller (horas)"}
-                </label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <input
-                    id="taller-duracion"
-                    type="number"
-                    min={DURACION_MIN / 60}
-                    max={DURACION_MAX / 60}
-                    step="0.25"
-                    inputMode="decimal"
-                    className={input + " max-w-[8rem]"}
-                    value={form.duracionHoras}
-                    onChange={(e) => cambiar("duracionHoras", e.target.value)}
-                  />
-                  <span className="text-sm text-tinta-suave">
-                    {duracionMin ? `= ${textoDuracion(duracionMin)}` : "Entre 15 minutos y 12 horas"}
-                  </span>
-                </div>
-                <p className="text-xs text-tinta-suave">
-                  {form.monografico && !esBono
-                    ? "En cada sesión de las ediciones solo se pone la hora de inicio: la de fin sale de esta duración (se puede cambiar en una sesión concreta)."
-                    : "En el horario solo se pone la hora de inicio: la de fin sale de esta duración. Con 3 horas, un turno que empieza a las 11:30 acaba a las 14:30."}
-                  {" "}Las 3 horas son lo habitual; usa 2,5 para dos horas y media.
-                </p>
+  // Avisos al cambiar la duración (turnos que se recalculan, sección escrita a mano…)
+  const avisosDuracion = (
+    <>
                 {duracionCambia && (
                   <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
                     Pasa de {textoDuracion(duracionAntes)} a {textoDuracion(duracionMin)}. Al guardar, los turnos del horario
@@ -964,6 +992,36 @@ export default function AdminTallerForm() {
                     </div>
                   ) : null
                 )}
+    </>
+  );
+  const bloqueDuracion = (
+              <div className="rounded-xl border border-linea bg-crema p-4 space-y-2">
+                <label htmlFor="taller-duracion" className={label}>
+                  {esBono ? "Duración de cada clase (horas)" : "Duración de cada sesión (horas)"}
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    id="taller-duracion"
+                    type="number"
+                    min={DURACION_MIN / 60}
+                    max={DURACION_MAX / 60}
+                    step="0.25"
+                    inputMode="decimal"
+                    className={input + " max-w-[8rem]"}
+                    value={form.duracionHoras}
+                    onChange={(e) => cambiar("duracionHoras", e.target.value)}
+                  />
+                  <span className="text-sm text-tinta-suave">
+                    {duracionMin ? `= ${textoDuracion(duracionMin)}` : "Entre 15 minutos y 12 horas"}
+                  </span>
+                </div>
+                <p className="text-xs text-tinta-suave">
+                  {form.monografico && !esBono
+                    ? "En cada sesión de las ediciones solo se pone la hora de inicio: la de fin sale de esta duración (se puede cambiar en una sesión concreta)."
+                    : "En el horario solo se pone la hora de inicio: la de fin sale de esta duración. Con 3 horas, un turno que empieza a las 11:30 acaba a las 14:30."}
+                  {" "}Las 3 horas son lo habitual; usa 2,5 para dos horas y media.
+                </p>
+                {avisosDuracion}
               </div>
   );
   const botonMini =
@@ -1762,29 +1820,52 @@ export default function AdminTallerForm() {
                     </p>
                   </div>
 
-                  {bloqueDuracion}
-
-                  {numSesiones > 1 && numSesiones <= 30 && (
-                    <div className="space-y-2">
-                      <div
-                        className={`hidden sm:grid gap-3 px-3 text-xs font-semibold text-tinta-suave ${
-                          conTornoSesiones ? "sm:grid-cols-[6rem_9rem_1fr]" : "sm:grid-cols-[6rem_1fr]"
-                        }`}
-                      >
+                  <div className="space-y-2">
+                      <div className={`hidden sm:grid gap-3 px-3 text-xs font-semibold text-tinta-suave ${columnasSesiones}`}>
                         <span>Sesión</span>
-                        {conTornoSesiones && <span>Torno</span>}
-                        <span>Días mínimos hasta la siguiente</span>
+                        <span>Duración</span>
+                        {tornoEnTabla && <span>Torno</span>}
+                        {filasSesiones > 1 && <span>Días mínimos hasta la siguiente</span>}
                       </div>
-                      {Array.from({ length: numSesiones }, (_, i) => i).map((i) => (
+                      {Array.from({ length: filasSesiones }, (_, i) => i).map((i) => (
                         <div
                           key={i}
-                          className={`grid grid-cols-1 gap-2 sm:gap-3 items-center rounded-xl border border-linea px-3 py-2 ${
-                            conTornoSesiones ? "sm:grid-cols-[6rem_9rem_1fr]" : "sm:grid-cols-[6rem_1fr]"
-                          }`}
+                          // En móvil, una tarjeta: «Sesión N» y el torno arriba; duración y días debajo,
+                          // con su etiqueta (la cabecera de la tabla solo se ve en pantallas anchas)
+                          className={`grid grid-cols-2 gap-x-3 gap-y-2 items-center rounded-xl border border-linea p-3 sm:gap-3 sm:px-3 sm:py-2 ${columnasSesiones}`}
                         >
-                          <span className="font-semibold text-sm text-tinta">Sesión {i + 1}</span>
-                          {conTornoSesiones && (
-                            <label className="flex items-center gap-2 text-sm">
+                          <span className={`order-1 font-semibold text-sm text-tinta sm:order-none ${tornoEnTabla ? "" : "col-span-2 sm:col-span-1"}`}>
+                            {filasSesiones > 1 ? `Sesión ${i + 1}` : "El taller"}
+                          </span>
+                          {/* La de la sesión 1 es la del taller (`duracionHoras`); las demás, la suya */}
+                          <div className="order-3 sm:order-none">
+                            <span className="mb-1 block text-xs text-tinta-suave sm:hidden">Duración</span>
+                            <div className="flex items-center gap-2">
+                            <input
+                              id={i === 0 ? "taller-duracion" : undefined}
+                              type="number"
+                              min={DURACION_MIN / 60}
+                              max={DURACION_MAX / 60}
+                              step="0.25"
+                              inputMode="decimal"
+                              className={input + " w-full min-w-0 sm:max-w-[5.5rem]"}
+                              value={
+                                i === 0
+                                  ? form.duracionHoras
+                                  : form.duracionesSesiones?.[i] === undefined
+                                  ? form.duracionHoras
+                                  : form.duracionesSesiones[i]
+                              }
+                              onChange={(e) =>
+                                i === 0 ? cambiar("duracionHoras", e.target.value) : cambiarDuracionSesion(i, e.target.value)
+                              }
+                              aria-label={filasSesiones > 1 ? `Duración de la sesión ${i + 1} en horas` : "Duración del taller en horas"}
+                            />
+                            <span className="text-xs text-tinta-suave">h</span>
+                            </div>
+                          </div>
+                          {tornoEnTabla && (
+                            <label className="order-2 flex items-center justify-self-end gap-2 text-sm sm:order-none sm:justify-self-start">
                               <input
                                 type="checkbox"
                                 checked={form.tornoPorSesion?.[i] !== false}
@@ -1793,14 +1874,16 @@ export default function AdminTallerForm() {
                               Usa el torno
                             </label>
                           )}
-                          {i < numSesiones - 1 ? (
+                          {filasSesiones < 2 ? null : i < filasSesiones - 1 ? (
+                            <div className="order-4 sm:order-none">
+                            <span className="mb-1 block text-xs text-tinta-suave sm:hidden">Hasta la siguiente</span>
                             <div className="flex items-center gap-2">
                               <input
                                 id={`taller-dias-sesiones-${i}`}
                                 type="number"
                                 min="1"
                                 max="365"
-                                className={input + " max-w-[7rem]"}
+                                className={input + " w-full min-w-0 sm:max-w-[5.5rem]"}
                                 value={form.diasEntreSesiones?.[i] ?? "28"}
                                 onChange={(e) =>
                                   setForm((prev) => {
@@ -1814,19 +1897,29 @@ export default function AdminTallerForm() {
                                 }
                                 aria-label={`Días mínimos entre la sesión ${i + 1} y la ${i + 2}`}
                               />
-                              <span className="text-xs text-tinta-suave">días hasta la sesión {i + 2}</span>
+                              <span className="text-xs text-tinta-suave">días</span>
+                            </div>
                             </div>
                           ) : (
-                            <span className="text-xs text-tinta-suave">Última sesión</span>
+                            <span className="order-4 self-end pb-2.5 text-xs text-tinta-suave sm:order-none sm:self-center sm:pb-0">
+                              Última sesión
+                            </span>
                           )}
                         </div>
                       ))}
+                      <p className="text-xs text-tinta-suave">
+                        En el horario solo se pone la hora de inicio: la de fin sale de la duración de cada sesión
+                        (con 3 horas, el turno de las 11:30 acaba a las 14:30). Usa 2,5 para dos horas y media.
+                      </p>
+                      {avisosDuracion}
+                      {filasSesiones > 1 && (
                       <p className="text-xs text-tinta-suave">
                         Cada sesión tiene que caer al menos esos días después de la anterior. Por defecto 28
                         (4 semanas). Antes de reservar la siguiente sesión, la persona tendrá que hablar con el
                         taller para confirmar que todo está listo.
                       </p>
-                      {conTornoSesiones ? (
+                      )}
+                      {filasSesiones < 2 ? null : conTornoSesiones ? (
                         <p className="text-xs text-tinta-suave">
                           Si el cliente elige torno, las sesiones sin marcar no ocupan torno: no cuentan en el
                           límite de plazas de torno del turno. El precio no cambia. Las reservas ya hechas
@@ -1844,8 +1937,7 @@ export default function AdminTallerForm() {
                           .
                         </p>
                       )}
-                    </div>
-                  )}
+                  </div>
                 </>
               )}
             </section>
@@ -1857,8 +1949,9 @@ export default function AdminTallerForm() {
               {/* Un taller normal tiene la duración en «Sesiones»; aquí solo se recuerda */}
               {duracionEnSesiones ? (
                 <p className="rounded-xl border border-linea bg-crema p-3 text-sm text-tinta-suave">
-                  Cada turno dura <strong className="text-tinta">{textoDuracion(duracionMin) || "—"}</strong>: la
-                  hora de fin sale de la duración, que se cambia en la pestaña{" "}
+                  {filasSesiones > 1 ? "En la sesión 1, cada turno dura " : "Cada turno dura "}
+                  <strong className="text-tinta">{textoDuracion(duracionMin) || "—"}</strong>: la hora de fin sale de la
+                  duración{filasSesiones > 1 ? " de cada sesión" : ""}, que se cambia en la pestaña{" "}
                   <button type="button" className="font-semibold text-terracota underline" onClick={() => setPestana("sesiones")}>
                     Sesiones
                   </button>

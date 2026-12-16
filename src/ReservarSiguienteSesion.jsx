@@ -19,6 +19,7 @@ import SelectorTurnoReserva from "./components/SelectorTurnoReserva";
 import BotonConfirmarReserva from "./components/BotonConfirmarReserva";
 import AvisoDesplegable, { TEXTO_TURNO_SIN_TORNOS } from "./components/AvisoDesplegable";
 import { fechaDMA } from "./utils/formatoFecha";
+import { fichaDeSesion } from "./utils/sesionesTaller";
 
 
 export default function ReservarSiguienteSesion() {
@@ -85,7 +86,10 @@ export default function ReservarSiguienteSesion() {
 
   const clase = useMemo(() => claseConfig || { horarios: {} }, [claseConfig]);
   // La ficha con los turnos creados desde el panel para fechas concretas
-  const claseTurnos = useClaseConTurnosExtra(clase, pendiente?.claseId, turnosExtra);
+  const claseConExtras = useClaseConTurnosExtra(clase, pendiente?.claseId, turnosExtra);
+  // Los turnos de esta sesión: si dura distinto que la primera, con su propia hora de fin
+  const numeroSesion = pendiente?.numeroSesion || 2;
+  const claseTurnos = useMemo(() => fichaDeSesion(claseConExtras, numeroSesion), [claseConExtras, numeroSesion]);
   const disponible = pendiente?.fechaDisponible || "";
   const yaSePuede = !!pendiente && (!disponible || !hoy || hoy >= disponible);
 

@@ -71,6 +71,8 @@ export function recorrerOcupacion(reservas, reservasGrupos, alEncontrar, { desde
       clave: id,
       orderId: data.orderId || "",
       claseId: String(data.claseId || ""),
+      // Sesión de un taller de varias (sus turnos pueden durar distinto que los del horario)
+      sesion: Number(data.sesionCurso) || 1,
     });
   };
 
