@@ -6,7 +6,7 @@
 //   Se pueden ocultar, editar y borrar.
 // - Talleres de siempre sin migrar: solo fotos y visibilidad en portada.
 // Las fotos se guardan comprimidas en imagenesClases/{id}.
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Icono from "./components/Icono";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { cargarConfigEspacio } from "./configuracionEspacio";
@@ -198,6 +198,56 @@ export default function AdminTallerForm() {
     ["fotos", "Fotos"],
     ["visibilidad", "Visibilidad"],
   ];
+  // Las que se dibujan: también «Sesiones» en un bono, plegada, para que al cambiar entre
+  // taller y bono aparezca o desaparezca con animación en vez de saltar
+  const pestanasDibujadas = !esFijo
+    ? [
+        ["datos", "Datos"],
+        ["pagina", "Página"],
+        ["precios", esBono ? "Bono" : "Precio y plazas"],
+        ["sesiones", "Sesiones", esBono],
+        ["horario", "Horario"],
+        ["fotos", "Fotos"],
+        ["visibilidad", "Visibilidad"],
+      ]
+    : pestanas;
+  // Ancho de la pestaña que se pliega (contenido + relleno), para animarlo en píxeles
+  const [anchoPlegable, setAnchoPlegable] = useState(110);
+  const medirPlegable = useCallback((nodo) => {
+    if (nodo?.scrollWidth) setAnchoPlegable(nodo.scrollWidth + 28);
+  }, []);
+  // Barra de pestañas: fundido en el lado por el que queda contenido (se desplaza en horizontal)
+  const barraPestanas = useRef(null);
+  const [bordesPestanas, setBordesPestanas] = useState({ izquierda: false, derecha: false });
+  const actualizarBordesPestanas = useCallback(() => {
+    const barra = barraPestanas.current;
+    if (!barra) return;
+    const izquierda = barra.scrollLeft > 2;
+    const derecha = barra.scrollLeft + barra.clientWidth < barra.scrollWidth - 2;
+    setBordesPestanas((previos) =>
+      previos.izquierda === izquierda && previos.derecha === derecha ? previos : { izquierda, derecha }
+    );
+  }, []);
+  useEffect(() => {
+    const barra = barraPestanas.current;
+    if (!barra) return undefined;
+    actualizarBordesPestanas();
+    // Cambia al cambiar el ancho de la ventana o el de alguna pestaña
+    const observador = new ResizeObserver(actualizarBordesPestanas);
+    observador.observe(barra);
+    [...barra.children].forEach((hijo) => observador.observe(hijo));
+    return () => observador.disconnect();
+  }, [actualizarBordesPestanas, esFijo, esBono, cargando]);
+  const FUNDIDO = "28px";
+  const mascaraPestanas =
+    bordesPestanas.izquierda || bordesPestanas.derecha
+      ? (() => {
+          const mascara = `linear-gradient(to right, ${
+            bordesPestanas.izquierda ? `transparent, #000 ${FUNDIDO}` : "#000, #000"
+          }, ${bordesPestanas.derecha ? `#000 calc(100% - ${FUNDIDO}), transparent` : "#000"})`;
+          return { maskImage: mascara, WebkitMaskImage: mascara };
+        })()
+      : undefined;
   const pestanaPedida = searchParams.get("tab");
   const pestana = pestanas.some(([clave]) => clave === pestanaPedida)
     ? pestanaPedida
@@ -912,13 +962,19 @@ export default function AdminTallerForm() {
         </div>
 
         <form onSubmit={handleGuardar} className="space-y-5">
+          <div className="sticky top-2 z-20 rounded-2xl border border-linea bg-white/95 p-1.5 shadow-md backdrop-blur">
+          {/* Si no caben, los laterales se funden para que se note que se puede desplazar */}
           <div
+            ref={barraPestanas}
+            onScroll={actualizarBordesPestanas}
+            onTransitionEnd={actualizarBordesPestanas}
             role="tablist"
             aria-label="Secciones del taller"
-            className="sticky top-2 z-20 flex gap-1.5 overflow-x-auto rounded-2xl border border-linea bg-white/95 p-1.5 shadow-md backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex gap-1.5 overflow-x-auto rounded-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            style={mascaraPestanas}
           >
-            {pestanas.map(([clave, texto]) => {
-              const activa = pestana === clave;
+            {pestanasDibujadas.map(([clave, texto, plegada]) => {
+              const activa = pestana === clave && !plegada;
               const conError =
                 pestanaError === clave || (clave === "horario" && turnosInvalidos.length > 0);
               return (
@@ -927,17 +983,39 @@ export default function AdminTallerForm() {
                   type="button"
                   role="tab"
                   aria-selected={activa}
+                  aria-hidden={plegada || undefined}
+                  tabIndex={plegada ? -1 : undefined}
                   onClick={() => setPestana(clave)}
-                  className={`relative flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-200 ${
+                  // La que se pliega anima su ancho (medido) y su crecimiento; las demás no
+                  // se encogen, como siempre: la barra se desplaza si no caben
+                  style={
+                    plegada === undefined
+                      ? undefined
+                      : {
+                          flexGrow: plegada ? 0 : 1,
+                          minWidth: plegada ? 0 : anchoPlegable,
+                          maxWidth: plegada ? 0 : anchoPlegable + 400,
+                        }
+                  }
+                  className={`relative flex flex-1 items-center justify-center whitespace-nowrap rounded-xl py-2.5 text-sm font-semibold transition-all duration-300 ease-in-out motion-reduce:transition-none ${
+                    plegada === undefined
+                      ? "px-3.5"
+                      : plegada
+                      ? "pointer-events-none -ml-1.5 overflow-hidden px-0 opacity-0"
+                      : "overflow-hidden px-3.5 opacity-100"
+                  } ${
                     activa
                       ? "bg-terracota text-white shadow-sm"
                       : "text-tinta-suave hover:bg-mostaza-suave hover:text-tinta"
                   }`}
                 >
-                  <span aria-hidden="true" className={activa ? "" : "grayscale opacity-70"}>
-                    <Icono nombre={ICONOS_PESTANAS[clave]} color={activa ? "currentColor" : undefined} />
+                  <span ref={plegada === undefined ? undefined : medirPlegable} className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className={activa ? "" : "grayscale opacity-70"}>
+                      <Icono nombre={ICONOS_PESTANAS[clave]} color={activa ? "currentColor" : undefined} />
+                    </span>
+                    {/* Al cambiar el nombre («Precio y plazas» ↔ «Bono») entra con un fundido */}
+                    <span key={texto} className="pestana-aparece">{texto}</span>
                   </span>
-                  {texto}
                   {conError && (
                     <span
                       role="img"
@@ -948,6 +1026,7 @@ export default function AdminTallerForm() {
                 </button>
               );
             })}
+          </div>
           </div>
 
           {!esFijo && (
@@ -963,8 +1042,8 @@ export default function AdminTallerForm() {
                     value={form.tipoProducto}
                     onChange={(e) => cambiarTipoProducto(e.target.value)}
                   >
-                    <option value="taller">Taller (se reserva una fecha)</option>
-                    <option value="bono">Bono mensual (varias clases en un mes)</option>
+                    <option value="taller">Taller</option>
+                    <option value="bono">Bono</option>
                   </select>
                 </div>
               )}

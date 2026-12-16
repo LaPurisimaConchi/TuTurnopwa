@@ -75,3 +75,23 @@ body {
 
 /* ---- NO toques 'a', 'button', 'h1' globales: déjalos a Tailwind ---- */
 /* Si necesitas estilos específicos, hazlo con clases Tailwind en el JSX */
+
+/* Pestañas del formulario del taller: el nombre que cambia entra con un fundido */
+@keyframes pestana-aparece {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pestana-aparece {
+  animation: pestana-aparece 300ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pestana-aparece {
+    animation: none;
+  }
+}
