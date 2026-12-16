@@ -1996,15 +1996,24 @@ export default function AdminTallerForm() {
               {!(form.monografico && !esBono) && (
                 <>
               <h2 className="text-lg font-semibold text-tinta">Horario semanal</h2>
+              {/* Lo básico a la vista; cómo funcionan «Mín.» y las fechas del panel, al desplegar */}
               <p className="text-sm text-tinta-suave">
-                Elige la hora de inicio de cada turno con los atajos o con «Otra hora» (la de fin
-                sale de la duración). Un día sin turnos es un día sin taller. Marca con «Mín.» los turnos que solo se
-                abren cuando una reserva llega al mínimo de personas del taller
-                ({form.minPersonasGrupo || 5}): hasta entonces salen en azul y solo los
-                reserva un grupo de ese tamaño. Los turnos sin marcar se reservan con
-                cualquier número de personas. Las fechas bloqueadas y habilitadas desde
-                el panel también se aplican.
+                Pon la hora de inicio de cada turno (la de fin sale de la duración). Un día sin turnos es un día sin
+                taller.
               </p>
+              <details className="group rounded-xl border border-linea bg-crema px-3 py-2 text-sm text-tinta-suave">
+                <summary className="cursor-pointer select-none font-semibold text-tinta marker:text-terracota">
+                  ¿Qué es «Mín.»?
+                </summary>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  <li>
+                    Un turno marcado «Mín.» solo se abre cuando una reserva llega al mínimo de personas del taller (
+                    {form.minPersonasGrupo || 5}). Hasta entonces sale en azul.
+                  </li>
+                  <li>Los turnos sin marcar se reservan con cualquier número de personas.</li>
+                  <li>Las fechas bloqueadas y habilitadas desde el panel también se aplican.</li>
+                </ul>
+              </details>
 
               {/* Un bono no abre turnos; un monográfico no tiene horario semanal */}
               {!esBono && (
@@ -2022,11 +2031,6 @@ export default function AdminTallerForm() {
                     value={form.minPersonasGrupo}
                     onChange={(e) => cambiar("minPersonasGrupo", e.target.value)}
                   />
-                  <p className="text-xs text-tinta-suave mt-1">
-                    Por defecto 5. Los turnos marcados «Mín.» solo se abren cuando una reserva llega a este
-                    número de personas. El mínimo para una reserva de grupo es el mismo para todos los
-                    talleres y se cambia en «Espacio».
-                  </p>
                 </div>
               )}
 
