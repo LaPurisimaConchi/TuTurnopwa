@@ -616,12 +616,12 @@ export default function AdminTallerForm() {
       form.minPersonasGrupo !== "" &&
       (numeroPositivo(form.minPersonasGrupo) < 2 || numeroPositivo(form.minPersonasGrupo) > 45)
     ) {
-      return fallo("precios", "El mínimo de personas para habilitar un día debe estar entre 2 y 45.");
+      return fallo("horario", "El mínimo de personas para habilitar un día debe estar entre 2 y 45.");
     }
 
     if (!duracionMin) {
       return fallo(
-        "horario",
+        !esBono && !form.monografico ? "sesiones" : "horario",
         `La duración de cada sesión debe estar entre ${textoDuracion(DURACION_MIN)} y ${textoDuracion(DURACION_MAX)}.`
       );
     }
@@ -897,6 +897,75 @@ export default function AdminTallerForm() {
   const input = "w-full border border-gray-300 rounded-xl px-3 py-2 text-base bg-white";
   const label = "block font-bold text-sm mb-1 text-tinta";
   const seccion = "bg-white rounded-2xl border border-linea p-5 shadow-sm space-y-4";
+
+  // Duración de cada sesión: en «Sesiones» para un taller normal; en «Horario» (o
+  // «Ediciones») para un bono o un monográfico, que no tienen esa pestaña
+  const duracionEnSesiones = !esBono && !form.monografico;
+  const bloqueDuracion = (
+              <div className="rounded-xl border border-linea bg-crema p-4 space-y-2">
+                <label htmlFor="taller-duracion" className={label}>
+                  {esBono
+                    ? "Duración de cada clase (horas)"
+                    : Number(form.sesiones) > 1 || form.monografico
+                    ? "Duración de cada sesión (horas)"
+                    : "Duración del taller (horas)"}
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    id="taller-duracion"
+                    type="number"
+                    min={DURACION_MIN / 60}
+                    max={DURACION_MAX / 60}
+                    step="0.25"
+                    inputMode="decimal"
+                    className={input + " max-w-[8rem]"}
+                    value={form.duracionHoras}
+                    onChange={(e) => cambiar("duracionHoras", e.target.value)}
+                  />
+                  <span className="text-sm text-tinta-suave">
+                    {duracionMin ? `= ${textoDuracion(duracionMin)}` : "Entre 15 minutos y 12 horas"}
+                  </span>
+                </div>
+                <p className="text-xs text-tinta-suave">
+                  {form.monografico && !esBono
+                    ? "En cada sesión de las ediciones solo se pone la hora de inicio: la de fin sale de esta duración (se puede cambiar en una sesión concreta)."
+                    : "En el horario solo se pone la hora de inicio: la de fin sale de esta duración. Con 3 horas, un turno que empieza a las 11:30 acaba a las 14:30."}
+                  {" "}Las 3 horas son lo habitual; usa 2,5 para dos horas y media.
+                </p>
+                {duracionCambia && (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                    Pasa de {textoDuracion(duracionAntes)} a {textoDuracion(duracionMin)}. Al guardar, los turnos del horario
+                    se recalculan para las reservas nuevas; las ya hechas conservan su horario de antes.
+                  </p>
+                )}
+                {hayDuracionesDistintas && (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                    Este taller tiene turnos de distinta duración. Al guardar, todos pasarán a durar {textoDuracion(duracionMin)}.
+                  </p>
+                )}
+                {form.secciones.map((seccion, indice) =>
+                  esSeccionDuracion(seccion) ? (
+                    <div
+                      key={indice}
+                      className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 space-y-1"
+                    >
+                      <p>
+                        La página tiene una sección escrita a mano, «{seccion.titulo}», que habla de la duración. No se
+                        actualiza sola con este campo: revísala cuando lo cambies. Si la quitas, la ficha enseña la
+                        duración de aquí ({textoDuracion(duracionMin) || "—"}).
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => quitarSeccion(indice)}
+                        className="underline font-semibold"
+                      >
+                        Quitar esta sección y usar la duración automática
+                      </button>
+                    </div>
+                  ) : null
+                )}
+              </div>
+  );
   const botonMini =
     "px-2.5 py-1 rounded-lg border border-linea bg-crema text-sm disabled:opacity-30";
 
@@ -1580,30 +1649,6 @@ export default function AdminTallerForm() {
                   <Link to="/admin-espacio" className="underline">Espacio</Link>.
                 </p>
               )}
-              {/* Un monográfico solo se reserva en sus fechas: no hay turnos que abrir */}
-              {!esBono && !form.monografico && (
-                <div className="sm:w-1/2">
-                  <label htmlFor="taller-min-grupo" className={label}>
-                    Mínimo de personas para habilitar un día
-                  </label>
-                  <input
-                    id="taller-min-grupo"
-                    type="number"
-                    min="2"
-                    max="45"
-                    placeholder="5"
-                    className={input}
-                    value={form.minPersonasGrupo}
-                    onChange={(e) => cambiar("minPersonasGrupo", e.target.value)}
-                  />
-                  <p className="text-xs text-tinta-suave mt-1">
-                    Por defecto 5. Los días en que el taller no se da normalmente se
-                    pueden reservar si se juntan al menos estas personas. El mínimo
-                    para una reserva de grupo es el mismo para todos los talleres y
-                    se cambia en «Espacio».
-                  </p>
-                </div>
-              )}
               {conMetodoOVariante && (
                 <p className="text-xs text-tinta-suave">
                   Como en el resto de talleres de torno/modelado, las plazas se
@@ -1717,6 +1762,8 @@ export default function AdminTallerForm() {
                     </p>
                   </div>
 
+                  {bloqueDuracion}
+
                   {numSesiones > 1 && numSesiones <= 30 && (
                     <div className="space-y-2">
                       <div
@@ -1807,69 +1854,19 @@ export default function AdminTallerForm() {
           {!esFijo && (
             <section className={seccion + ocultaSi("horario")}>
 
-              <div className="rounded-xl border border-linea bg-crema p-4 space-y-2">
-                <label htmlFor="taller-duracion" className={label}>
-                  {esBono
-                    ? "Duración de cada clase (horas)"
-                    : Number(form.sesiones) > 1 || form.monografico
-                    ? "Duración de cada sesión (horas)"
-                    : "Duración del taller (horas)"}
-                </label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <input
-                    id="taller-duracion"
-                    type="number"
-                    min={DURACION_MIN / 60}
-                    max={DURACION_MAX / 60}
-                    step="0.25"
-                    inputMode="decimal"
-                    className={input + " max-w-[8rem]"}
-                    value={form.duracionHoras}
-                    onChange={(e) => cambiar("duracionHoras", e.target.value)}
-                  />
-                  <span className="text-sm text-tinta-suave">
-                    {duracionMin ? `= ${textoDuracion(duracionMin)}` : "Entre 15 minutos y 12 horas"}
-                  </span>
-                </div>
-                <p className="text-xs text-tinta-suave">
-                  {form.monografico && !esBono
-                    ? "En cada sesión de las ediciones solo se pone la hora de inicio: la de fin sale de esta duración (se puede cambiar en una sesión concreta)."
-                    : "En el horario solo se pone la hora de inicio: la de fin sale de esta duración. Con 3 horas, un turno que empieza a las 11:30 acaba a las 14:30."}
-                  {" "}Las 3 horas son lo habitual; usa 2,5 para dos horas y media.
+              {/* Un taller normal tiene la duración en «Sesiones»; aquí solo se recuerda */}
+              {duracionEnSesiones ? (
+                <p className="rounded-xl border border-linea bg-crema p-3 text-sm text-tinta-suave">
+                  Cada turno dura <strong className="text-tinta">{textoDuracion(duracionMin) || "—"}</strong>: la
+                  hora de fin sale de la duración, que se cambia en la pestaña{" "}
+                  <button type="button" className="font-semibold text-terracota underline" onClick={() => setPestana("sesiones")}>
+                    Sesiones
+                  </button>
+                  .
                 </p>
-                {duracionCambia && (
-                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
-                    Pasa de {textoDuracion(duracionAntes)} a {textoDuracion(duracionMin)}. Al guardar, los turnos del horario
-                    se recalculan para las reservas nuevas; las ya hechas conservan su horario de antes.
-                  </p>
-                )}
-                {hayDuracionesDistintas && (
-                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
-                    Este taller tiene turnos de distinta duración. Al guardar, todos pasarán a durar {textoDuracion(duracionMin)}.
-                  </p>
-                )}
-                {form.secciones.map((seccion, indice) =>
-                  esSeccionDuracion(seccion) ? (
-                    <div
-                      key={indice}
-                      className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 space-y-1"
-                    >
-                      <p>
-                        La página tiene una sección escrita a mano, «{seccion.titulo}», que habla de la duración. No se
-                        actualiza sola con este campo: revísala cuando lo cambies. Si la quitas, la ficha enseña la
-                        duración de aquí ({textoDuracion(duracionMin) || "—"}).
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => quitarSeccion(indice)}
-                        className="underline font-semibold"
-                      >
-                        Quitar esta sección y usar la duración automática
-                      </button>
-                    </div>
-                  ) : null
-                )}
-              </div>
+              ) : (
+                bloqueDuracion
+              )}
 
               {form.monografico && !esBono && (
                 <>
@@ -1915,6 +1912,30 @@ export default function AdminTallerForm() {
                 cualquier número de personas. Las fechas bloqueadas y habilitadas desde
                 el panel también se aplican.
               </p>
+
+              {/* Un bono no abre turnos; un monográfico no tiene horario semanal */}
+              {!esBono && (
+                <div className="sm:w-1/2">
+                  <label htmlFor="taller-min-grupo" className={label}>
+                    Mínimo de personas para habilitar un día
+                  </label>
+                  <input
+                    id="taller-min-grupo"
+                    type="number"
+                    min="2"
+                    max="45"
+                    placeholder="5"
+                    className={input}
+                    value={form.minPersonasGrupo}
+                    onChange={(e) => cambiar("minPersonasGrupo", e.target.value)}
+                  />
+                  <p className="text-xs text-tinta-suave mt-1">
+                    Por defecto 5. Los turnos marcados «Mín.» solo se abren cuando una reserva llega a este
+                    número de personas. El mínimo para una reserva de grupo es el mismo para todos los
+                    talleres y se cambia en «Espacio».
+                  </p>
+                </div>
+              )}
 
               <label className="flex items-start gap-3 rounded-xl border border-linea bg-crema p-3 cursor-pointer">
                   <input
