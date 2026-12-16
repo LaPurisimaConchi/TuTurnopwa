@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { minPersonasHabilitar } from "../catalogoTalleres";
 import { bloqueoAfectaTurno, bloqueoEsParcial } from "./rangosHora";
 import { cargarContextoReserva, cargarFranjas } from "./disponibilidad";
-import { aforoDeFranja, sumarSolapadas } from "./aforo";
+import { aforoDeFranja, plazasLibresFranja, sumarSolapadas } from "./aforo";
 import { turnoYaEmpezado } from "./cambioFecha";
 import {
   conTurnosExtra,
@@ -185,7 +185,23 @@ export function useContextoReserva() {
     [franjas]
   );
 
-  return { ...contexto, completo };
+  // Plazas libres de una franja ({ total, torno, reservables }, como plazasLibresFranja),
+  // con su cupo; null mientras no han llegado. Para reservas de varias plazas (grupos).
+  const libres = useCallback(
+    (fecha, turno, { conTorno = false } = {}) => {
+      if (!franjas || !fecha || !turno) return null;
+      const tope = aforoDeFranja(franjas.aforoTotal, franjas.cupos?.[fecha], turno);
+      const maxTorno = Number(franjas.maxTorno);
+      return plazasLibresFranja(
+        sumarSolapadas(franjas.franjas?.[fecha], turno),
+        { aforoTotal: tope, maxTorno: Number.isFinite(maxTorno) ? maxTorno : Infinity },
+        { conTorno }
+      );
+    },
+    [franjas]
+  );
+
+  return { ...contexto, completo, libres };
 }
 
 // Lo que se sabe del día elegido en una reserva (talleres y bonos): turnos que se

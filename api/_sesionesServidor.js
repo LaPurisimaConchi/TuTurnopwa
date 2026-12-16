@@ -7,7 +7,9 @@
 //   tipo "sesionesPendientes"  lista las sesiones por reservar del usuario
 //   tipo "siguienteSesion"     reserva la siguiente sesión de un pedido (sin coste: ya
 //                              se pagó con la primera) comprobando el aforo real
-import { escribirConAforo, fallo } from "./_reservarServidor.js";
+import { diasAbiertosPerezosos, escribirConAforo, fallo, motivoDiaCerrado } from "./_reservarServidor.js";
+import { conTurnosExtra } from "../src/utils/turnosFecha.js";
+import { turnosExtraDesde } from "../src/utils/turnosExtra.js";
 import { normalizarConfigEspacio } from "../src/utils/configEspacio.js";
 import { hoyMadrid } from "../src/utils/formatoFecha.js";
 import { turnoYaEmpezado } from "../src/utils/cambioFecha.js";
@@ -108,10 +110,12 @@ export async function reservarSiguienteSesion(db, uid, { orderId, fecha, turno }
   if (!FECHA.test(fecha)) return fallo(400, "Fecha no válida");
   if (!TURNO.test(turno) || !sinControl(turno)) return fallo(400, "Turno no válido");
 
-  const [reservasSnap, bloqueosSnap, espacioSnap] = await Promise.all([
+  const [reservasSnap, bloqueosSnap, espacioSnap, habilitadasSnap, extrasSnap] = await Promise.all([
     db.ref("reservas").get(),
     db.ref("bloqueosFechas").get(),
     db.ref("configuracionEspacio").get(),
+    db.ref("fechasHabilitadas").get(),
+    db.ref("turnosExtra").get(),
   ]);
 
   const propias = buscar(
@@ -158,7 +162,22 @@ export async function reservarSiguienteSesion(db, uid, { orderId, fecha, turno }
   const clave = db.ref(carpeta).push().key;
 
   const claseSnap = await db.ref(`clases/${origen.claseId}`).get();
-  const clase = claseSnap.exists() ? claseSnap.val() : null;
+  const fechasHabilitadas = habilitadasSnap.exists() ? habilitadasSnap.val() || {} : {};
+  const turnosExtra = turnosExtraDesde(extrasSnap.val() || {}, hoyMadrid());
+  // La ficha con sus turnos extra (los creados desde el panel para fechas concretas)
+  const clase = claseSnap.exists() ? conTurnosExtra(claseSnap.val(), turnosExtra[origen.claseId]) : null;
+
+  // El turno tiene que existir ese día y, si pide el mínimo de personas, estar abierto
+  // o que esta reserva llegue a él (como al reservar la primera sesión)
+  const cerrado = await motivoDiaCerrado({
+    clase,
+    fecha,
+    turno,
+    plazas: Number(origen.plazas || 1),
+    fechasHabilitadas,
+    diasAbiertos: diasAbiertosPerezosos(db, fechasHabilitadas, turnosExtra),
+  });
+  if (cerrado) return fallo(409, cerrado, { codigo: "dia_cerrado" });
   const totalSesiones = Math.max(clase ? sesionesDeTaller(clase) : 2, 2);
   const numeroSesion = (Number(origen.sesionCurso) || 1) + 1;
   if (numeroSesion > totalSesiones) return fallo(409, "Ya están todas las sesiones reservadas.", { codigo: "ya_reservada" });
