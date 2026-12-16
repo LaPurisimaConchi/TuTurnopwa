@@ -97,6 +97,22 @@ export function rangoFechasBono(bono) {
   return { desde: FECHA_ISO.test(desde) ? desde : "", hasta: FECHA_ISO.test(hasta) ? hasta : "" };
 }
 
+// Con un bono se puede elegir cualquier clase futura mientras el bono no caduque (sin el
+// margen de 24 h ni la ventana de días de las reservas normales). Sin caducidad, un año.
+// La ventana solo acota el recorrido: el inicio y la caducidad exactos del bono los
+// comprueba motivoFechaFueraDeBono. `ahoraMs`: ahoraMadridMs() de src/utils/cambioFecha.js.
+// Lo usan reprogramar una sesión (api/_bonoSesionServidor.js) y volver a reservar una
+// sesión cancelada por el estudio (api/cambiar-fecha.js).
+export function reglasFechaBono(bono, ahoraMs) {
+  const caducidad = String(bono?.fechaCaducidadBono || "");
+  let dias = 365;
+  if (FECHA_ISO.test(caducidad)) {
+    const [anio, mes, dia] = caducidad.split("-").map(Number);
+    dias = Math.ceil((Date.UTC(anio, mes - 1, dia, 23, 59) - ahoraMs) / 86_400_000);
+  }
+  return { margenHoras: 0, ventanaDias: Math.min(Math.max(dias, 0), 730) };
+}
+
 // Por qué una fecha no vale para un bono ("" si vale)
 export function motivoFechaFueraDeBono(bono, fecha) {
   const { desde, hasta } = rangoFechasBono(bono);

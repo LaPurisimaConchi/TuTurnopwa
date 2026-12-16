@@ -24,25 +24,13 @@ import { turnosExtraDesde } from "../src/utils/turnosExtra.js";
 import { calcularDiasAbiertos } from "../src/utils/diasAbiertos.js";
 import { hoyMadrid } from "../src/utils/formatoFecha.js";
 import { esReservaValida } from "../src/utils/plazasOcupadas.js";
-import { motivoFechaFueraDeBono, rangoFechasBono, sesionBonoRepetida } from "../src/utils/estadoBono.js";
+import { motivoFechaFueraDeBono, rangoFechasBono, reglasFechaBono, sesionBonoRepetida } from "../src/utils/estadoBono.js";
 
 const ID = /^[A-Za-z0-9_-]{1,60}$/;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const TURNO = /^[^./$#[\]]{1,60}$/;
 const HORA = 3_600_000;
 const DIA = 24 * HORA;
-
-// Con un bono se puede elegir cualquier fecha futura mientras el bono no caduque (sin el
-// margen de 24 h ni la ventana de 90 días de las reservas normales). Sin caducidad, un año.
-// La ventana solo acota el recorrido: el inicio y la caducidad exactos del bono los
-// comprueba motivoFechaFueraDeBono (los mismos que al reservar con UsarBono).
-function reglasDeFecha(bono, ahoraMs) {
-  const caduca = /^\d{4}-\d{2}-\d{2}$/.test(String(bono?.fechaCaducidadBono || ""))
-    ? inicioClaseMs(bono.fechaCaducidadBono, "23:59")
-    : NaN;
-  const dias = Number.isNaN(caduca) ? 365 : Math.ceil((caduca - ahoraMs) / DIA);
-  return { margenHoras: 0, ventanaDias: Math.min(Math.max(dias, 0), 730) };
-}
 
 const sinControl = (texto) => [...texto].every((c) => c.charCodeAt(0) >= 32);
 
@@ -160,7 +148,7 @@ export async function gestionarSesionBono(db, uid, { accion, bonoId, reservaId, 
         config,
         reserva: { ...reserva, plazas: 1 },
         ahoraMs,
-        ...reglasDeFecha(bono, ahoraMs),
+        ...reglasFechaBono(bono, ahoraMs),
       }).filter((o) => !motivoFechaFueraDeBono(bono, o.fecha)),
     };
   }
@@ -238,7 +226,7 @@ export async function gestionarSesionBono(db, uid, { accion, bonoId, reservaId, 
     turno,
     ahoraMs,
     bloqueos: contexto.bloqueos,
-    ...reglasDeFecha(bono, ahoraMs),
+    ...reglasFechaBono(bono, ahoraMs),
   });
   if (motivo) return fallo(409, motivo, { codigo: "fecha_no_valida" });
   const fueraDeBono = motivoFechaFueraDeBono(bono, fecha);

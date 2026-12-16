@@ -51,6 +51,7 @@ import { escribirConAforo, textoGrupoNoCabe } from "./_reservarServidor.js";
 import { diasEntreSesionesDe, fechaMinimaSiguiente, sumarDias } from "../src/utils/sesionesTaller.js";
 
 import { fechaDMA } from "../src/utils/formatoFecha.js";
+import { motivoFechaFueraDeBono, reglasFechaBono, sesionBonoRepetida } from "../src/utils/estadoBono.js";
 export const config = { runtime: "nodejs" };
 
 const NO_ENCONTRADA =
@@ -253,11 +254,18 @@ function camposDeCambio({ reserva, nuevaFecha, nuevoTurno, turnoAnterior, cambio
 }
 
 // Constancia para el panel y copia del perfil, comunes a individuales y grupos
-async function anotarCambio({ actualizaciones, orderId, uid, seguimiento, reserva, turnoAnterior, cambio, etiqueta }) {
+// `reservaId` (sesiones de bono): la copia del perfil se busca por la reserva si la hay,
+// porque la primera sesión comparte número de pedido con la compra del bono
+async function anotarCambio({ actualizaciones, orderId, uid, seguimiento, reserva, turnoAnterior, cambio, etiqueta, reservaId = "", reservaIdNueva = "" }) {
   if (uid && orderId) {
     const lista = await adminDb.ref(`usuarios/${uid}/listaReservas`).get();
+    let porReserva = false;
     lista.forEach((item) => {
-      if (item.val()?.orderId === orderId) {
+      if (reservaId && item.val()?.reservaId === reservaId) porReserva = true;
+    });
+    lista.forEach((item) => {
+      if (porReserva ? item.val()?.reservaId === reservaId : item.val()?.orderId === orderId) {
+        if (reservaIdNueva) actualizaciones[`usuarios/${uid}/listaReservas/${item.key}/reservaId`] = reservaIdNueva;
         Object.entries(seguimiento).forEach(([campo, valor]) => {
           actualizaciones[`usuarios/${uid}/listaReservas/${item.key}/${campo}`] = valor;
         });
@@ -658,6 +666,24 @@ function limitesDePrimeraSesion(reserva, clase) {
   return { min: "", max: sumarDias(siguiente.fechaReserva, -dias), diasAntes: 0, diasDespues: dias };
 }
 
+// Sesión de un bono cancelada por el estudio: vale cualquier clase futura dentro del plazo
+// del bono (motivoFechaFueraDeBono), igual que al reprogramarla desde el perfil: sin el
+// margen de 24 h ni la ventana de días (reglasFechaBono). null si la reserva no es de bono
+// o no se recupera; si el bono no se encuentra, con las reglas de una reserva normal.
+async function bonoDeRecuperacion(reserva, evaluacion) {
+  const bonoId = String(reserva?.bonoId || "");
+  if (!evaluacion?.recuperacion || !reserva?.desdeBono || !reserva?.uid || !bonoId || /[.#$[\]/]/.test(bonoId)) {
+    return null;
+  }
+  const ruta = `usuarios/${reserva.uid}/bonos`;
+  const bonos = (await adminDb.ref(ruta).get()).val() || {};
+  const bono = bonos[bonoId];
+  if (!bono) return null;
+
+  const sesiones = bono.sesionesConsumidas && typeof bono.sesionesConsumidas === "object" ? bono.sesionesConsumidas : {};
+  return { bonoId, bono, bonos, sesiones, ruta: `${ruta}/${bonoId}` };
+}
+
 async function resolverIndividual({ accion, encontrada, cuerpo, ahoraMs, res, config, limites = null, sinSesiones = false }) {
   if (encontrada.reserva?.edicionId) {
     return resolverEdicion({ accion, encontrada, cuerpo, ahoraMs, res, config });
@@ -685,11 +711,19 @@ async function resolverIndividual({ accion, encontrada, cuerpo, ahoraMs, res, co
     }
 
     const tope = limites || limitesDePrimeraSesion(reserva, contexto.clase);
+    const deBono = await bonoDeRecuperacion(reserva, evaluacion);
     return res.status(200).json({
       ok: true,
       reserva: resumen(reserva, evaluacion),
-      opciones: opcionesDeCambio({ ...contexto, reserva, ahoraMs }).filter(
-        (o) => !tope || ((!tope.min || o.fecha >= tope.min) && (!tope.max || o.fecha <= tope.max))
+      opciones: opcionesDeCambio({
+        ...contexto,
+        reserva,
+        ahoraMs,
+        ...(deBono ? reglasFechaBono(deBono.bono, ahoraMs) : {}),
+      }).filter(
+        (o) =>
+          (!tope || ((!tope.min || o.fecha >= tope.min) && (!tope.max || o.fecha <= tope.max))) &&
+          (!deBono || !motivoFechaFueraDeBono(deBono.bono, o.fecha))
       ),
     });
   }
@@ -706,12 +740,18 @@ async function resolverIndividual({ accion, encontrada, cuerpo, ahoraMs, res, co
   const contexto = await contextoDeLaClase(segmentos, reserva);
   if (!contexto.clase) return res.status(409).json({ ok: false, error: sinOnline });
 
+  const deBono = await bonoDeRecuperacion(reserva, evaluacion);
+  // Primero la caducidad del bono: su mensaje explica mejor que el de la ventana de días
+  const fueraDeBono = deBono ? motivoFechaFueraDeBono(deBono.bono, nuevaFecha) : "";
+  if (fueraDeBono) return res.status(409).json({ ok: false, error: fueraDeBono });
+
   const motivo = motivoFechaNoValida({
     fecha: nuevaFecha,
     turno: nuevoTurno,
     ahoraMs,
     bloqueos: contexto.bloqueos,
     config,
+    ...(deBono ? reglasFechaBono(deBono.bono, ahoraMs) : {}),
   });
   if (motivo) return res.status(409).json({ ok: false, error: motivo });
 
@@ -724,6 +764,12 @@ async function resolverIndividual({ accion, encontrada, cuerpo, ahoraMs, res, co
         ? `Esa sesión tiene que caer al menos ${limites.diasAntes} días después de la anterior.`
         : `Esa sesión tiene que caer al menos ${limites.diasDespues} días antes de la siguiente.`,
     });
+  }
+
+  if (deBono) {
+    if (sesionBonoRepetida(deBono.bonos, nuevaFecha, nuevoTurno, { exceptoReservaId: segmentos[segmentos.length - 1] })) {
+      return res.status(409).json({ ok: false, error: "Ya tienes una clase reservada ese día en ese turno." });
+    }
   }
 
   const turnosDelDia = turnosElegibles({
@@ -776,6 +822,21 @@ async function resolverIndividual({ accion, encontrada, cuerpo, ahoraMs, res, co
     [`codigosReserva/${codigo}/ruta`]: rutaNueva,
   };
 
+  // Sesión de bono: el bono apunta a la reserva nueva (fecha, turno y clave)
+  const reservaIdAnterior = segmentos[segmentos.length - 1];
+  const reservaIdNueva = rutaNueva.split("/").pop();
+  if (deBono) {
+    const claveSesion = Object.keys(deBono.sesiones).find(
+      (k) => String(deBono.sesiones[k]?.reservaId || "") === reservaIdAnterior
+    );
+    if (claveSesion) {
+      const base = `${deBono.ruta}/sesionesConsumidas/${claveSesion}`;
+      actualizaciones[`${base}/fecha`] = nuevaFecha;
+      actualizaciones[`${base}/turno`] = nuevoTurno;
+      actualizaciones[`${base}/reservaId`] = reservaIdNueva;
+    }
+  }
+
   await anotarCambio({
     actualizaciones,
     orderId,
@@ -785,6 +846,7 @@ async function resolverIndividual({ accion, encontrada, cuerpo, ahoraMs, res, co
     turnoAnterior,
     cambio,
     etiqueta: evaluacion.recuperacion ? "Reserva cancelada (recuperada con su código)" : "Reserva",
+    ...(deBono ? { reservaId: reservaIdAnterior, reservaIdNueva } : {}),
   });
 
   await adminDb.ref().update(actualizaciones);
