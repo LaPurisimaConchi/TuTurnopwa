@@ -16,6 +16,7 @@ import PantallaReserva from "./components/PantallaReserva";
 import SelectorDiaReserva from "./components/SelectorDiaReserva";
 import SelectorTurnoReserva from "./components/SelectorTurnoReserva";
 import BotonConfirmarReserva from "./components/BotonConfirmarReserva";
+import AvisoDesplegable, { TEXTO_TURNO_SIN_TORNOS } from "./components/AvisoDesplegable";
 import { fechaDMA } from "./utils/formatoFecha";
 
 
@@ -28,6 +29,7 @@ export default function ReservarSiguienteSesion() {
     fechasHabilitadas,
     diasAbiertos,
     turnosExtra,
+    libres: libresFranja,
     error: errorContexto,
     cargado: contextoCargado,
   } = useContextoReserva();
@@ -116,6 +118,18 @@ export default function ReservarSiguienteSesion() {
       },
       { conTorno: false }
     ).reservables >= plazasReserva;
+
+  // Turnos sin sitio para estas plazas, como en la reserva del taller: «Completo» no se
+  // elige; «Sin tornos» (hay plazas, pero no tornos) se puede seleccionar, se explica por
+  // qué no vale y no se deja confirmar
+  const noCabe = (f, t) => {
+    const sitio = libresFranja(f, t, { conTorno: esTorno });
+    return !!sitio && sitio.reservables < plazasReserva;
+  };
+  const sinTornoEn = (f, t) => esTorno && noCabe(f, t) && (libresFranja(f, t)?.reservables ?? 0) >= plazasReserva;
+  const turnosLlenos = fecha ? turnosDisponibles.filter((t) => noCabe(fecha, t)) : [];
+  const turnosSinTornoDelDia = turnosLlenos.filter((t) => sinTornoEn(fecha, t));
+  const turnoSinTorno = !!turno && (turnosSinTornoDelDia.includes(turno) || (plazasListas && plazasQuedan < plazasReserva && faltanTornos));
 
   useEffect(() => {
     if (!fecha || !turno) {
@@ -267,7 +281,7 @@ export default function ReservarSiguienteSesion() {
                     setTurno("");
                   }}
                   estadoDia={(iso) =>
-                    estadoDiaTaller({ clase: claseTurnos, fecha: iso, fechasBloqueadas, fechasHabilitadas, diasAbiertos })
+                    estadoDiaTaller({ clase: claseTurnos, fecha: iso, fechasBloqueadas, fechasHabilitadas, diasAbiertos, completo: noCabe })
                   }
                   cargando={!contextoCargado}
                   fechaBloqueada={fechaBloqueada}
@@ -289,9 +303,14 @@ export default function ReservarSiguienteSesion() {
                 value={turno}
                 onChange={setTurno}
                 turnos={turnosDisponibles}
+                turnosCompletos={turnosLlenos}
+                turnosSinTorno={turnosSinTornoDelDia}
+                turnosSeleccionables={turnosSinTornoDelDia}
                 deshabilitado={!fecha || diaNoDisponible || !!fechaBloqueada}
                 placeholder={!fecha ? "-- Primero selecciona el día --" : "-- Elige turno --"}
               />
+
+              <AvisoDesplegable visible={turnoSinTorno}>{TEXTO_TURNO_SIN_TORNOS}</AvisoDesplegable>
 
               {!!turno && errorPlazas && (
                 <p className="text-sm text-red-600" role="alert">
@@ -308,11 +327,9 @@ export default function ReservarSiguienteSesion() {
                 </p>
               )}
 
-              {!!turno && plazasListas && plazasQuedan < plazasReserva && (
+              {!!turno && plazasListas && plazasQuedan < plazasReserva && !turnoSinTorno && (
                 <p className="text-sm text-red-600 font-medium" role="alert">
-                  {faltanTornos
-                    ? "No quedan tornos libres suficientes en este turno. Elige otro turno u otro día."
-                    : "No quedan plazas suficientes en este turno. Elige otro turno u otro día."}
+                  No quedan plazas suficientes en este turno. Elige otro turno u otro día.
                 </p>
               )}
 
@@ -330,6 +347,7 @@ export default function ReservarSiguienteSesion() {
                   !contextoCargado ||
                   !fecha ||
                   !turno ||
+                  turnoSinTorno ||
                   !!fechaBloqueada ||
                   diaNoDisponible ||
                   !plazasListas ||

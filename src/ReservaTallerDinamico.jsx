@@ -41,6 +41,7 @@ import SelectorTurnoReserva from "./components/SelectorTurnoReserva";
 import SesionExtraReserva from "./components/SesionExtraReserva";
 import { diasEntreSesionesDe, fechaMinimaSiguiente, sesionesDeTaller, sumarDias, textoDias } from "./utils/sesionesTaller";
 import BotonConfirmarReserva from "./components/BotonConfirmarReserva";
+import AvisoDesplegable from "./components/AvisoDesplegable";
 import DatosContactoInvitado from "./components/DatosContactoInvitado";
 import ReservaBonoDinamico from "./ReservaBonoDinamico";
 import ReservaMonografico from "./ReservaMonografico";
@@ -693,17 +694,18 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
     : "No quedan plazas en este turno. Prueba con otro turno o con otro día.";
 
   // Con torno elegido, los turnos que tienen plazas pero no tornos libres: se marcan «Sin
-  // tornos» y se explica qué hacer (antes solo decían «Completo» y no se podían elegir)
+  // tornos» y se pueden seleccionar; al elegir uno se explica qué hacer (el botón de reservar
+  // sigue inactivo porque no quedan plazas de torno)
   const turnosSinTorno =
     fecha && conMetodo && metodo === "torno"
       ? turnosDisponibles.filter((t) => completoAqui(fecha, t) && !completo(fecha, t))
       : [];
   const otrosMetodos = metodos.filter((m) => m.id !== "torno").map((m) => m.nombre.toLowerCase());
-  const avisoSinTornos = !turnosSinTorno.length
-    ? ""
-    : metodoTarjeta || !otrosMetodos.length
-    ? `${turnosSinTorno.length === 1 ? "El turno marcado ya no tiene" : "Los turnos marcados ya no tienen"} tornos libres. Elige otro turno u otro día.`
-    : `${turnosSinTorno.length === 1 ? "En el turno marcado" : "En los turnos marcados"} no quedan tornos, pero sí plazas de ${otrosMetodos.join(" o ")}: ${
+  // El texto no depende del turno: así se queda puesto mientras se oculta con la animación
+  const mostrarAvisoSinTornos = !!turno && turnosSinTorno.includes(turno);
+  const avisoSinTornos = metodoTarjeta || !otrosMetodos.length
+    ? "El turno marcado ya no tiene tornos libres. Elige otro turno u otro día."
+    : `En el turno seleccionado no quedan tornos disponibles, pero sí plazas de ${otrosMetodos.join(" o ")}: ${
         incrustado
           ? "cambia el método arriba"
           : metodoFijo
@@ -952,6 +954,7 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
             turnosMinimo={turnosMinimo}
             turnosCompletos={turnosDisponibles.filter((t) => completoAqui(fecha, t))}
             turnosSinTorno={turnosSinTorno}
+            turnosSeleccionables={turnosSinTorno}
             minimo={minHabilitar}
             deshabilitado={!puedeElegirTurno}
             placeholder={
@@ -967,11 +970,8 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
             }
           />
 
-          {puedeElegirTurno && avisoSinTornos && (
-            <p className="text-sm text-violet-700 font-medium" role="status">
-              {avisoSinTornos}
-            </p>
-          )}
+          {/* Se abre al elegir un turno sin tornos y se cierra al cambiar de turno o de método */}
+          <AvisoDesplegable visible={puedeElegirTurno && mostrarAvisoSinTornos}>{avisoSinTornos}</AvisoDesplegable>
 
           {puedeElegirTurno && !!turno && plazasListas && plazasDisponibles > 0 && plazasDisponibles <= 10 && (
             <p className="text-sm text-tinta font-medium">
@@ -982,7 +982,7 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
             </p>
           )}
 
-          {puedeElegirTurno && !!turno && plazasListas && plazasDisponibles <= 0 && (
+          {puedeElegirTurno && !!turno && plazasListas && plazasDisponibles <= 0 && !mostrarAvisoSinTornos && (
             <p className="text-sm text-red-600 font-medium" role="alert">
               {avisoSinPlazas}
             </p>
