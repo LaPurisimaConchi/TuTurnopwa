@@ -1,8 +1,8 @@
 // api/_cancelacionReserva.js
 // Lo que el servidor hace cuando el estudio cancela una reserva desde el panel:
-// asegura su código, la deja recuperable durante MESES_RECUPERACION meses y, si se
-// pide, avisa por correo al cliente con el motivo. La marca de «Cancelada» la pone
-// el propio panel; esto añade lo que necesita el cliente para volver a reservar.
+// asegura su código, la deja recuperable durante MESES_RECUPERACION meses (una sesión
+// de bono, como mucho hasta que caduca el bono) y, si se pide, avisa por correo al
+// cliente con el motivo. La marca de «Cancelada» la pone el propio panel; esto añade lo que necesita el cliente para volver a reservar.
 import { asegurarCodigo, formatearCodigo } from "./_codigosReserva.js";
 import { enviarCorreoCancelacion } from "./_correoReserva.js";
 import {
@@ -11,9 +11,23 @@ import {
   fechaDeMs,
   sumarMesesISO,
 } from "../src/utils/cambioFecha.js";
+import { rangoFechasBono } from "../src/utils/estadoBono.js";
 
 // reservas/{clase}/{fecha}/{turno}/{reservaId}  o  .../{turno}/{metodo}/{reservaId}
 const RUTA_RESERVA = /^reservas\/[^/]+\/\d{4}-\d{2}-\d{2}\/[^/]+(\/[^/]+){1,2}$/;
+
+// Hasta cuándo se puede volver a reservar: MESES_RECUPERACION meses desde hoy y, si es
+// una sesión de bono, nunca más allá de la caducidad del bono (las clases de un bono
+// solo valen dentro de su plazo)
+async function plazoRecuperacion(db, reserva) {
+  const plazo = sumarMesesISO(fechaDeMs(ahoraMadridMs()), MESES_RECUPERACION);
+  const bonoId = String(reserva.bonoId || "");
+  if (!reserva.desdeBono || !reserva.uid || !bonoId || /[.#$[\]/]/.test(bonoId)) return plazo;
+
+  const bono = (await db.ref(`usuarios/${reserva.uid}/bonos/${bonoId}`).get()).val();
+  const { hasta } = rangoFechasBono(bono);
+  return hasta && hasta < plazo ? hasta : plazo;
+}
 
 export async function registrarCancelacion(db, { ruta, enviarCorreo, permitirReprogramar = true }) {
   if (!RUTA_RESERVA.test(String(ruta || ""))) {
@@ -44,7 +58,7 @@ export async function registrarCancelacion(db, { ruta, enviarCorreo, permitirRep
         clave: orderId,
         datos: { tipo: "individual", orderId, ruta, uid: reserva.uid || "" },
       }));
-    hasta = sumarMesesISO(fechaDeMs(ahoraMadridMs()), MESES_RECUPERACION);
+    hasta = await plazoRecuperacion(db, reserva);
     campos = {
       codigoReserva: codigo,
       cancelacionEstudio: true,
@@ -67,13 +81,20 @@ export async function registrarCancelacion(db, { ruta, enviarCorreo, permitirRep
     actualizaciones[`${ruta}/${campo}`] = valor;
   });
 
-  // Copia de la reserva en el perfil de la persona
+  // Copia de la reserva en el perfil de la persona. Una sesión de bono se busca por la
+  // reserva: la primera comparte número de pedido con la compra del bono
   if (reserva.uid && orderId) {
+    const reservaId = ruta.split("/").pop();
     const lista = await db.ref(`usuarios/${reserva.uid}/listaReservas`).get();
+    const copias = [];
     lista.forEach((item) => {
-      if (item.val()?.orderId === orderId) {
+      copias.push([item.key, item.val() || {}]);
+    });
+    const porReserva = reserva.desdeBono && copias.some(([, c]) => c.reservaId === reservaId);
+    copias.forEach(([clave, copia]) => {
+      if (porReserva ? copia.reservaId === reservaId : copia.orderId === orderId) {
         Object.entries(campos).forEach(([campo, valor]) => {
-          actualizaciones[`usuarios/${reserva.uid}/listaReservas/${item.key}/${campo}`] = valor;
+          actualizaciones[`usuarios/${reserva.uid}/listaReservas/${clave}/${campo}`] = valor;
         });
       }
     });
