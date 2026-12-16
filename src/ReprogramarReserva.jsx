@@ -12,6 +12,7 @@ import { auth } from "./firebase";
 import PantallaReserva from "./components/PantallaReserva";
 import CalendarioReserva from "./components/CalendarioReserva";
 import SelectorTurnoReserva from "./components/SelectorTurnoReserva";
+import AvisoDesplegable, { TEXTO_TURNO_SIN_TORNOS } from "./components/AvisoDesplegable";
 import BotonConfirmarReserva from "./components/BotonConfirmarReserva";
 import { llamar, opcionesSesionBono, reprogramarSesionBono } from "./utils/canjeServidor";
 import { fechaDMA } from "./utils/formatoFecha";
@@ -116,12 +117,14 @@ export default function ReprogramarReserva() {
   const turnosMinimo = useMemo(() => opcionDelDia?.turnosMinimo || [], [opcionDelDia]);
   const minimo = opcionDelDia?.minimo || 0;
   const turnoCerrado = !!turno && turnosMinimo.includes(turno);
+  // Un turno «Sin tornos» se puede seleccionar: se explica por qué no vale y no se deja confirmar
+  const turnoSinTorno = !!turno && sinTornoDelDia.includes(turno);
   const reserva = datos?.reserva;
   const puedeCambiar = !!reserva?.puedeCambiar;
 
   const confirmar = async (e) => {
     e.preventDefault();
-    if (!fecha || !turno) return;
+    if (!fecha || !turno || turnoSinTorno) return;
     setError("");
     setGuardando(true);
     try {
@@ -241,16 +244,22 @@ export default function ReprogramarReserva() {
                 turnosMinimo={turnosMinimo}
                 turnosCompletos={completosDelDia.map((c) => c.turno)}
                 turnosSinTorno={sinTornoDelDia}
+                turnosSeleccionables={sinTornoDelDia}
                 minimo={minimo}
                 deshabilitado={!fecha}
                 placeholder={!fecha ? "-- Primero selecciona el día --" : "-- Elige turno --"}
               />
 
-              {sinTornoDelDia.length > 0 && (
-                <p className="text-sm text-violet-700 font-medium" role="status">
-                  Los turnos marcados «Sin tornos» tienen plazas, pero no quedan tornos libres. Elige otro turno u otro día.
-                </p>
-              )}
+              <AvisoDesplegable visible={turnoSinTorno}>{TEXTO_TURNO_SIN_TORNOS}</AvisoDesplegable>
+
+              {/* Justo debajo del turno, como el de los tornos */}
+              <AvisoDesplegable visible={turnoCerrado}>
+                {minimo
+                  ? `Este turno está cerrado: para abrirlo hacen falta al menos ${minimo} personas (tu reserva tiene ${
+                      reserva?.plazas || 1
+                    }). Elige otro turno.`
+                  : "Este turno está cerrado: solo se abre cuando otra reserva llega al mínimo de personas de su taller. Elige otro turno."}
+              </AvisoDesplegable>
 
               <div className="bg-crema border border-linea rounded-xl p-3 text-sm text-tinta">
                 <p>
@@ -258,16 +267,6 @@ export default function ReprogramarReserva() {
                   {esBono ? "No se descuenta otra clase del bono ni se cobra nada más." : "El cambio no tiene coste."}
                 </p>
               </div>
-
-              {turnoCerrado && (
-                <p className="text-sm text-red-600 font-medium" role="alert">
-                  {minimo
-                    ? `Este turno está cerrado: para abrirlo hacen falta al menos ${minimo} personas (tu reserva tiene ${
-                        reserva.plazas || 1
-                      }). Elige otro turno.`
-                    : "Este turno está cerrado: solo se abre cuando otra reserva llega al mínimo de personas de su taller. Elige otro turno."}
-                </p>
-              )}
 
               {error && (
                 <p className="text-sm text-red-600" role="alert">
@@ -278,7 +277,7 @@ export default function ReprogramarReserva() {
               <BotonConfirmarReserva
                 guardando={guardando}
                 texto="Confirmar nueva fecha"
-                deshabilitado={!fecha || !turno || turnoCerrado}
+                deshabilitado={!fecha || !turno || turnoCerrado || turnoSinTorno}
               />
             </div>
           )}

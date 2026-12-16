@@ -18,16 +18,22 @@ export default function SelectorTurnoReserva({
   // De los completos, los que sí tienen plazas pero no tornos libres (para quien reserva con
   // torno): se ven igual, pero dicen «Sin tornos» en vez de «Completo»
   turnosSinTorno = [],
+  detalle = null, // (turno) → texto corto bajo el turno, como «4 tornos libres» (solo con `botones`)
+  // De los completos, los que se pueden seleccionar igualmente (siguen en violeta): la pantalla
+  // explica al elegirlos qué hacer y no deja confirmar
+  turnosSeleccionables = [],
 }) {
   const textoLleno = (turno) => (turnosSinTorno.includes(turno) ? "Sin tornos" : "Completo");
+  const bloqueado = (turno) => turnosCompletos.includes(turno) && !turnosSeleccionables.includes(turno);
 
   const raiz = useRef(null);
 
   // En móvil, tras elegir turno se sube la sección a la parte alta de la pantalla para
   // que queden a la vista las plazas, el precio y el botón de confirmar
+  // (no con un turno completo que se puede seleccionar: su aviso sale justo debajo)
   const elegirBoton = (turno) => {
     onChange(turno);
-    if (window.innerWidth >= 768) return;
+    if (window.innerWidth >= 768 || turnosCompletos.includes(turno)) return;
 
     setTimeout(() => {
       if (!raiz.current) return;
@@ -57,7 +63,7 @@ export default function SelectorTurnoReserva({
                   role="radio"
                   aria-checked={elegido}
                   onClick={() => elegirBoton(turno)}
-                  disabled={turnosCompletos.includes(turno) && !elegido}
+                  disabled={bloqueado(turno) && !elegido}
                   title={
                     turnosCompletos.includes(turno)
                       ? turnosSinTorno.includes(turno)
@@ -69,14 +75,20 @@ export default function SelectorTurnoReserva({
                     elegido
                       ? "bg-terracota border-terracota text-white ring-2 ring-terracota-suave"
                       : turnosCompletos.includes(turno)
-                      ? "bg-violet-100 border-violet-300 text-violet-700 cursor-not-allowed"
+                      ? `bg-violet-100 border-violet-300 text-violet-700 ${
+                          bloqueado(turno) ? "cursor-not-allowed" : "hover:bg-violet-200"
+                        }`
                       : turnosMinimo.includes(turno)
                       ? "bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-100"
                       : "bg-mostaza-suave border-mostaza text-tinta hover:bg-mostaza/40"
                   }`}
                 >
                   {turno}
-                  {turnosCompletos.includes(turno) && <span className="block text-xs font-medium">{textoLleno(turno)}</span>}
+                  {turnosCompletos.includes(turno) ? (
+                    <span className="block text-xs font-medium">{textoLleno(turno)}</span>
+                  ) : detalle && detalle(turno) ? (
+                    <span className="block text-xs font-medium opacity-80">{detalle(turno)}</span>
+                  ) : null}
                 </button>
               );
             })}
@@ -105,7 +117,7 @@ export default function SelectorTurnoReserva({
             key={turno}
             value={turno}
             className={turnosMinimo.includes(turno) ? "bg-sky-50 text-sky-800" : undefined}
-            disabled={turnosCompletos.includes(turno)}
+            disabled={bloqueado(turno)}
           >
             {turno}
             {turnosCompletos.includes(turno) ? ` (${textoLleno(turno).toLowerCase()})` : ""}

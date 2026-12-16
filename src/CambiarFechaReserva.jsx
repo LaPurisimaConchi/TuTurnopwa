@@ -8,6 +8,7 @@ import Icono from "./components/Icono";
 import { Link, useSearchParams } from "react-router-dom";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 import CalendarioReserva from "./components/CalendarioReserva";
+import AvisoDesplegable, { TEXTO_TURNO_SIN_TORNOS } from "./components/AvisoDesplegable";
 import { useConfigEspacio } from "./configuracionEspacio";
 
 
@@ -217,6 +218,9 @@ export default function CambiarFechaReserva() {
   const completosDelDia = useMemo(() => opcionDelDia?.completos || [], [opcionDelDia]);
   const nombresCompletos = completosDelDia.map((c) => c.turno);
   const sinTornoDelDia = completosDelDia.filter((c) => c.sinTorno).map((c) => c.turno);
+  // Un turno «Sin tornos» se puede seleccionar: se explica por qué no vale y no se deja confirmar
+  const bloqueado = (nombre) => nombresCompletos.includes(nombre) && !sinTornoDelDia.includes(nombre);
+  const turnoSinTorno = !!turno && sinTornoDelDia.includes(turno);
   const minimoDia = opcionDelDia?.minimo || 0;
   const turnoCerrado = !!turno && turnosMinimo.includes(turno);
 
@@ -629,7 +633,7 @@ export default function CambiarFechaReserva() {
                                 <button
                                   key={nombre}
                                   type="button"
-                                  disabled={nombresCompletos.includes(nombre)}
+                                  disabled={bloqueado(nombre)}
                                   title={
                                     sinTornoDelDia.includes(nombre)
                                       ? "No quedan tornos libres en este turno"
@@ -646,7 +650,9 @@ export default function CambiarFechaReserva() {
                                     turno === nombre
                                       ? "bg-terracota text-white border-terracota"
                                       : nombresCompletos.includes(nombre)
-                                      ? "bg-violet-100 border-violet-300 text-violet-700 cursor-not-allowed"
+                                      ? `bg-violet-100 border-violet-300 text-violet-700 ${
+                                          bloqueado(nombre) ? "cursor-not-allowed" : "hover:bg-violet-200"
+                                        }`
                                       : turnosMinimo.includes(nombre)
                                       ? "bg-sky-50 text-sky-800 border-sky-300 hover:bg-sky-100"
                                       : "bg-mostaza-suave text-tinta border-mostaza hover:bg-mostaza/40"
@@ -661,11 +667,9 @@ export default function CambiarFechaReserva() {
                                 </button>
                               ))}
                           </div>
-                          {sinTornoDelDia.length > 0 && (
-                            <p className="mt-2 text-xs text-violet-700 font-medium">
-                              Los turnos marcados «Sin tornos» tienen plazas, pero no quedan tornos libres. Elige otro turno u otro día.
-                            </p>
-                          )}
+                          <AvisoDesplegable visible={turnoSinTorno} margen="" className="pt-2 text-sm text-red-600 font-medium">
+                            {TEXTO_TURNO_SIN_TORNOS}
+                          </AvisoDesplegable>
                           {turnosMinimo.length > 0 && (
                             <p className="mt-2 text-xs text-sky-800">
                               Los turnos en azul solo se abren con {minimoDia} personas o más.
@@ -675,7 +679,7 @@ export default function CambiarFechaReserva() {
                       )}
                     </Tarjeta>
 
-                    {fecha && turno && (
+                    {fecha && turno && !turnoSinTorno && (
                       <Tarjeta className="border-terracota">
                         <h2 className="font-bold text-tinta mb-3">Resumen del cambio</h2>
                         <p className="text-sm text-tinta-suave line-through">

@@ -25,6 +25,7 @@ import PantallaReserva from "./components/PantallaReserva";
 import FaltaElegir from "./components/FaltaElegir";
 import SelectorDiaReserva from "./components/SelectorDiaReserva";
 import SelectorTurnoReserva from "./components/SelectorTurnoReserva";
+import AvisoDesplegable from "./components/AvisoDesplegable";
 import BotonConfirmarReserva from "./components/BotonConfirmarReserva";
 import DatosContactoInvitado from "./components/DatosContactoInvitado";
 import IconoWhatsApp from "./components/IconoWhatsApp";
@@ -84,6 +85,7 @@ export default function ReservaGrupos() {
     fechasHabilitadas,
     diasAbiertos,
     turnosExtra,
+    libres: libresFranja,
     error: errorContexto,
     cargado: contextoCargado,
   } = useContextoReserva();
@@ -248,6 +250,15 @@ export default function ReservaGrupos() {
   // horario, los de días abiertos. Un día cerrado se abre con el mínimo de personas
   // que fija el taller en su ficha.
   const minAbrir = taller ? minPersonasHabilitar(taller) : 0;
+  // Sitio de cada turno para todo el grupo (aforo, cupo y, con torno, el tope de torno), como
+  // en la reserva de un taller: los días y turnos donde no cabe salen en violeta («Completo» o
+  // «Sin tornos») y no se eligen. El turno elegido se vuelve a contar más abajo y en el servidor.
+  const grupoConTorno = usaTorno({ metodoTaller: metodo?.id || "" });
+  const sitioDe = (f, t) => libresFranja(f, t, { conTorno: grupoConTorno });
+  const noCabe = (f, t) => {
+    const sitio = sitioDe(f, t);
+    return !!sitio && sitio.reservables < personasNum;
+  };
   const estadoDia = (iso) => {
     if (!taller) return { estado: "sin-taller" };
     const estado = estadoDiaTaller({
@@ -257,6 +268,7 @@ export default function ReservaGrupos() {
       fechasHabilitadas,
       permiteAbrir: true,
       diasAbiertos,
+      completo: noCabe,
     });
     return estado.estado === "solo-grupo" && Number(personas) >= estado.minimo
       ? { estado: "disponible" }
@@ -315,7 +327,6 @@ export default function ReservaGrupos() {
       cancelado = true;
     };
   }, [fecha, horario]);
-  const grupoConTorno = usaTorno({ metodoTaller: metodo?.id || "" });
   const sitioTurno = franja
     ? plazasLibresFranja(
         franja,
@@ -325,11 +336,26 @@ export default function ReservaGrupos() {
         },
         { conTorno: grupoConTorno }
       )
+    : fecha && horario
+    ? sitioDe(fecha, horario) // hasta que llega el recuento del turno, el de todas las franjas
     : null;
   const libresTurno = sitioTurno ? sitioTurno.reservables : null;
   // Lo que limita: los tornos (si quedan menos que plazas) o el aforo del turno
   const limitaTorno = !!sitioTurno && grupoConTorno && sitioTurno.torno < sitioTurno.total;
   const faltaSitio = libresTurno !== null && libresTurno < personasNum;
+
+  // Turnos del día elegido sin sitio para el grupo; «Sin tornos» si lo que falta son tornos.
+  // Se pueden seleccionar: al elegirlos se avisa (faltaSitio) y no se deja confirmar
+  const turnosSinSitio = fecha ? turnosDelDia.filter((t) => noCabe(fecha, t)) : [];
+  const turnosSinTorno = turnosSinSitio.filter((t) => grupoConTorno && (sitioDe(fecha, t)?.total ?? 0) >= personasNum);
+  // Bajo cada turno: lo que queda (tornos si es lo que limita, si no plazas)
+  const detalleTurno = (t) => {
+    const sitio = fecha ? sitioDe(fecha, t) : null;
+    if (!sitio) return "";
+    const tornos = grupoConTorno && sitio.torno < sitio.total;
+    const n = sitio.reservables;
+    return tornos ? `${n} ${n === 1 ? "torno libre" : "tornos libres"}` : `${n} ${n === 1 ? "plaza libre" : "plazas libres"}`;
+  };
 
   const whatsappUrl = `https://wa.me/34${configEspacio.telefonoWhatsapp}?text=${construirMensajeWhatsApp({
     nombre: nombreReserva,
@@ -625,6 +651,10 @@ export default function ReservaGrupos() {
               onChange={setHorario}
               turnos={turnosDelDia}
               turnosMinimo={turnosMinimo}
+              turnosCompletos={turnosSinSitio}
+              turnosSinTorno={turnosSinTorno}
+              turnosSeleccionables={turnosSinSitio}
+              detalle={detalleTurno}
               minimo={minAbrir}
               botones
               deshabilitado={!fecha || !!fechaBloqueada}
@@ -661,11 +691,9 @@ export default function ReservaGrupos() {
                   {personasNum}).
                 </p>
               )}
-              {faltaSitio && (
-                <p className="text-sm text-red-600 font-medium mt-1">
-                  {textoFaltaSitio(libresTurno, limitaTorno)}
-                </p>
-              )}
+              <AvisoDesplegable visible={faltaSitio} margen="" className="pt-1 text-sm text-red-600 font-medium">
+                {textoFaltaSitio(libresTurno ?? 0, limitaTorno)}
+              </AvisoDesplegable>
             </div>
 
             <div>

@@ -13,6 +13,7 @@ import { estadoDiaTaller, useClaseConTurnosExtra, useContextoReserva, useDiaDeRe
 import PantallaReserva from "./components/PantallaReserva";
 import SelectorDiaReserva from "./components/SelectorDiaReserva";
 import SelectorTurnoReserva from "./components/SelectorTurnoReserva";
+import AvisoDesplegable, { TEXTO_TURNO_SIN_TORNOS } from "./components/AvisoDesplegable";
 import BotonConfirmarReserva from "./components/BotonConfirmarReserva";
 import { reservarConBono } from "./utils/canjeServidor";
 import { fechaDMA } from "./utils/formatoFecha";
@@ -141,6 +142,9 @@ export default function UsarBono() {
   const completoAqui = (f, t) => completo(f, t, { conTorno: esTorno });
   // Turnos con plazas pero sin tornos libres: se marcan «Sin tornos» en vez de «Completo»
   const sinTornoAqui = (f, t) => esTorno && completoAqui(f, t) && !completo(f, t);
+  // Un turno «Sin tornos» se puede seleccionar: se explica por qué no vale y no se deja confirmar
+  const turnosSinTornoDelDia = fechaSesion ? turnosDisponibles.filter((t) => sinTornoAqui(fechaSesion, t)) : [];
+  const turnoSinTorno = !!turno && turnosSinTornoDelDia.includes(turno);
   const textoSinPlazas = (f, t) =>
     sinTornoAqui(f, t)
       ? "No quedan tornos libres en este turno. Elige otro turno u otro día."
@@ -337,17 +341,13 @@ export default function UsarBono() {
                 turnos={turnosDisponibles}
                 turnosMinimo={turnosMinimo}
                 turnosCompletos={turnosDisponibles.filter((t) => completoAqui(fechaSesion, t))}
-            turnosSinTorno={turnosDisponibles.filter((t) => sinTornoAqui(fechaSesion, t))}
+                turnosSinTorno={turnosSinTornoDelDia}
+                turnosSeleccionables={turnosSinTornoDelDia}
                 deshabilitado={!fechaSesion || diaNoDisponible || !!fechaBloqueada}
                 placeholder={!fechaSesion ? "-- Primero selecciona el día --" : "-- Elige turno --"}
               />
 
-              {fechaSesion && turnosDisponibles.some((t) => sinTornoAqui(fechaSesion, t)) && (
-                <p className="text-sm text-violet-700 font-medium" role="status">
-                  Los turnos marcados «Sin tornos» tienen plazas, pero no quedan tornos libres. Elige otro turno u
-                  otro día.
-                </p>
-              )}
+              <AvisoDesplegable visible={turnoSinTorno}>{TEXTO_TURNO_SIN_TORNOS}</AvisoDesplegable>
 
               {turnoCerrado && (
                 <p className="text-sm text-red-600 font-medium" role="alert">
@@ -377,7 +377,7 @@ export default function UsarBono() {
                 </p>
               )}
 
-              {!!turno && plazasListas && plazasQuedan <= 0 && (
+              {!!turno && plazasListas && plazasQuedan <= 0 && !turnoSinTorno && (
                 <p className="text-sm text-red-600 font-medium" role="alert">
                   {textoSinPlazas(fechaSesion, turno)}
                 </p>
@@ -396,6 +396,7 @@ export default function UsarBono() {
                 guardando={guardando}
                 texto="Confirmar sesión con bono"
                 deshabilitado={
+                  turnoSinTorno ||
                   turnoCerrado ||
                   !!errorContexto ||
                   !contextoCargado ||
