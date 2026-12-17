@@ -18,6 +18,7 @@ import { BotonPlantilla, usePlantillasTarjetaRegalo } from "./components/Descarg
 import { fechaDMA, fechaHoraLegible } from "./utils/formatoFecha";
 import { preguntar } from "./utils/avisos";
 import { partesSuplementos } from "./catalogoBase";
+import { restantesPorTipo, textoClasesPorTipo } from "./utils/estadoBono";
 function obtenerFechaReserva(reserva) {
   if (!reserva) return null;
 
@@ -852,6 +853,7 @@ export default function PerfilUsuario() {
                             </div>
                             <p className="mt-1 text-xs text-tinta-suave">
                               {usadas} de {total} clases usadas · {Number(bono.clasesRestantes || 0)} restantes
+                              {restantesPorTipo(bono) && ` (${textoClasesPorTipo(restantesPorTipo(bono))})`}
                             </p>
                           </div>
 

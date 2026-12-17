@@ -3,6 +3,8 @@
 // se pueden reservar todas las sesiones de una vez, cada una en su día y turno, con un
 // mínimo de días entre ellas. Sin SDK: lo usan el navegador y las funciones de api/.
 import { esMonografico } from "./monografico.js";
+import { duracionDeFicha, duracionValida, inicioDeTurno, textoDuracion, turnoDesdeInicio } from "./duracionTurno.js";
+import { normalizarTurnos } from "./turnosFecha.js";
 
 // Días mínimos entre una sesión y la siguiente si el taller no fija otros
 export const DIAS_ENTRE_SESIONES = 28;
@@ -58,4 +60,141 @@ export function motivoSesionesNoValidas(sesiones, dias = []) {
     }
   }
   return "";
+}
+
+// --- Torno en cada sesión ---------------------------------------------------------
+// En un taller de varias sesiones con el método torno, la ficha puede decir qué sesiones
+// usan el torno (`tornoPorSesion`: [true, false, true…], pestaña «Sesiones» del panel).
+// Sin el campo, o en lo que falte, la sesión lo usa (como antes de existir el ajuste).
+// Al reservar, la primera sesión guarda el plan en la reserva (`tornoSesiones`) y las
+// siguientes lo copian: cambiar la ficha después no cambia las reservas ya hechas.
+// Una sesión que no usa el torno guarda `tornoSesion: false` (e `incluyeTorno: false`):
+// sigue siendo del método torno (precio, carpeta), pero no cuenta en el tope de tornos.
+
+const listaDe = (valor) =>
+  Array.isArray(valor) ? valor : valor && typeof valor === "object" ? Object.values(valor) : [];
+
+// Plan de la ficha: un booleano por sesión
+export function tornoPorSesionDe(clase = {}, sesiones = 0) {
+  const total = sesiones || sesionesDeTaller(clase);
+  const guardado = listaDe(clase.tornoPorSesion);
+  return Array.from({ length: total }, (_, i) => guardado[i] !== false);
+}
+
+// ¿Usa el torno la sesión `numero` (1, 2…) según un plan? Sin plan, sí.
+export function sesionUsaTorno(plan, numero = 1) {
+  return listaDe(plan)[Math.max(Number(numero) || 1, 1) - 1] !== false;
+}
+
+// Plan de una reserva: el que guardó al reservarse o, si no tiene, el de la ficha
+export function planTornoDe(reserva = {}, clase = null, sesiones = 0) {
+  const guardado = listaDe(reserva.tornoSesiones);
+  if (guardado.length) return guardado.map((v) => v !== false);
+  return clase ? tornoPorSesionDe(clase, sesiones) : [];
+}
+
+// Campos de torno de la reserva de una sesión. `conTorno`: el método elegido es el torno.
+export function camposTornoSesion(plan, numero, conTorno) {
+  if (!conTorno) return { incluyeTorno: false };
+  const lista = listaDe(plan).map((v) => v !== false);
+  const usa = sesionUsaTorno(lista, numero);
+  return {
+    incluyeTorno: usa,
+    ...(lista.length > 1 ? { tornoSesiones: lista } : {}),
+    ...(usa ? {} : { tornoSesion: false }),
+  };
+}
+
+// Sesiones que usan el torno, para los textos: «la sesión 1», «las sesiones 1 y 3»,
+// «ninguna sesión». Vacío si todas lo usan (o si es de una sola sesión).
+export function textoSesionesConTorno(plan) {
+  const lista = listaDe(plan).map((v) => v !== false);
+  const con = lista.map((v, i) => (v ? i + 1 : 0)).filter(Boolean);
+  if (lista.length < 2 || con.length === lista.length) return "";
+  if (!con.length) return "ninguna sesión";
+  if (con.length === 1) return `la sesión ${con[0]}`;
+  return `las sesiones ${con.slice(0, -1).join(", ")} y ${con[con.length - 1]}`;
+}
+
+// --- Duración de cada sesión ------------------------------------------------------
+// Cada sesión de un taller de varias puede durar distinto (`duracionesSesiones` de la ficha,
+// en minutos: [180, 120…]; pestaña «Sesiones» del panel). La primera es siempre la del
+// taller (`duracionMinutos`), que es la que da los turnos del horario semanal. La sesión N
+// usa las mismas horas de inicio con su propia duración: «11:30-14:30» pasa a «11:30-13:30»
+// si dura 2 horas. `fichaDeSesion` devuelve la ficha con los turnos de esa sesión, y es lo
+// que hay que pasar a cualquier cálculo de turnos de una sesión (siguiente sesión, cambio de
+// fecha, reprogramar, el servidor). Sin el campo, todas duran como la primera.
+
+// Duración de cada sesión, en minutos: una por sesión
+export function duracionesSesionesDe(clase = {}, sesiones = 0) {
+  const total = sesiones || sesionesDeTaller(clase);
+  const primera = duracionDeFicha(clase);
+  const guardadas = listaDe(clase.duracionesSesiones);
+  return Array.from({ length: total }, (_, i) => (i === 0 ? primera : duracionValida(guardadas[i]) || primera));
+}
+
+// Duración de la sesión `numero` (1, 2…)
+export function duracionDeSesion(clase = {}, numero = 1) {
+  const n = Math.max(Number(numero) || 1, 1);
+  return duracionesSesionesDe(clase, Math.max(sesionesDeTaller(clase), n))[n - 1];
+}
+
+// Un turno con la duración dada, desde su misma hora de inicio ("" si acabaría pasada la medianoche)
+const conDuracion = (turno, minutos) => {
+  const inicio = inicioDeTurno(turno);
+  return inicio ? turnoDesdeInicio(inicio, minutos) : turno;
+};
+
+const turnosConDuracion = (lista, minutos) =>
+  normalizarTurnos(lista)
+    .map((t) => conDuracion(t, minutos))
+    .filter(Boolean);
+
+// Ficha con los turnos de la sesión `numero`: horario semanal, marcas «Mín.» y turnos extra
+// con la duración de esa sesión. Si dura como la primera, la ficha tal cual.
+export function fichaDeSesion(clase, numero = 1) {
+  if (!clase || typeof clase !== "object" || esMonografico(clase)) return clase;
+  const n = Math.max(Number(numero) || 1, 1);
+  if (n === 1) return clase;
+  const minutos = duracionDeSesion(clase, n);
+  if (!minutos || minutos === duracionDeFicha(clase)) return clase;
+
+  const porDia = (horarios) =>
+    horarios && typeof horarios === "object"
+      ? Object.fromEntries(Object.entries(horarios).map(([dia, lista]) => [dia, turnosConDuracion(lista, minutos)]))
+      : horarios;
+
+  return {
+    ...clase,
+    horarios: porDia(clase.horarios),
+    horariosMinimo: porDia(clase.horariosMinimo),
+    ...(clase.turnos ? { turnos: [...new Set(turnosConDuracion(clase.turnos, minutos))] } : {}),
+    ...(clase.turnosExtraPorFecha
+      ? {
+          turnosExtraPorFecha: Object.fromEntries(
+            Object.entries(clase.turnosExtraPorFecha).map(([fecha, extras]) => [
+              fecha,
+              (Array.isArray(extras) ? extras : [])
+                .map((e) => ({ ...e, turno: conDuracion(e.turno, minutos) }))
+                .filter((e) => e.turno),
+            ])
+          ),
+        }
+      : {}),
+    duracionMinutos: minutos,
+  };
+}
+
+// ¿Duran distinto las sesiones?
+export function sesionesConDuracionDistinta(clase = {}) {
+  const lista = duracionesSesionesDe(clase);
+  return lista.length > 1 && new Set(lista).size > 1;
+}
+
+// «Sesión 1: 3 horas · Sesión 2: 2 horas»; vacío si todas duran lo mismo
+export function textoDuracionesSesiones(clase = {}) {
+  if (!sesionesConDuracionDistinta(clase)) return "";
+  return duracionesSesionesDe(clase)
+    .map((m, i) => `Sesión ${i + 1}: ${textoDuracion(m)}`)
+    .join(" · ");
 }

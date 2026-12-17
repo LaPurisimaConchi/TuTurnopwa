@@ -20,15 +20,18 @@ import { bloqueoAfectaTurno } from "../src/utils/rangosHora.js";
 import { normalizarMetodo } from "../src/utils/plazasOcupadas.js";
 import {
   CARPETA_BONO_ANTIGUO,
+  clasesPorTipoDeFicha,
   datosPrimeraSesionBono,
   diasCaducidadBono,
   fechaCaducidadBono,
   motivoFechaFueraDeBono,
+  motivoTipoNoDisponible,
   obtenerEstadoVisibleBono,
   sesionBonoRepetida,
 } from "../src/utils/estadoBono.js";
 import { turnoYaEmpezado, turnosElegibles } from "../src/utils/cambioFecha.js";
 import { esMonografico } from "../src/utils/monografico.js";
+import { fichaDeSesion } from "../src/utils/sesionesTaller.js";
 
 const ID = /^[A-Za-z0-9_-]{1,60}$/;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -274,7 +277,8 @@ export async function canjearTarjeta(db, uid, { codigo, orderId, bono } = {}) {
         clasesCache[id] = snap.exists() ? conTurnosExtra(snap.val(), turnosExtra[id]) : null;
       }
       const cerrado = await motivoDiaCerrado({
-        clase: clasesCache[id],
+        // Con los turnos de su sesión (una sesión puede durar distinto que la primera)
+        clase: fichaDeSesion(clasesCache[id], Number(reserva.sesionCurso) || 1),
         fecha: String(reserva.fecha || ""),
         turno: String(reserva.turno || ""),
         plazas: Number(reserva.plazas || 1),
@@ -349,6 +353,11 @@ export async function canjearTarjeta(db, uid, { codigo, orderId, bono } = {}) {
         const clase = claseSnap?.exists() ? claseSnap.val() : null;
         const numeroClases = clasesDelBono(tarjeta, clase, bono);
         const deCliente = datosBonoDeCliente(bono);
+        // Clases con y sin torno según la ficha (no lo decide la pantalla)
+        const clasesPorTipo = clasesPorTipoDeFicha(clase, {
+          numeroClases,
+          cambioTorno: clase?.permiteCambioTorno === true && deCliente.incluyeCambioTorno === true,
+        });
 
         const primeraSesion = primera
           ? datosPrimeraSesionBono({
@@ -358,6 +367,7 @@ export async function canjearTarjeta(db, uid, { codigo, orderId, bono } = {}) {
               taller: deCliente.clase || primeraReserva.clase || clase?.nombre || "",
               reservaId: primera.ruta.split("/").pop(),
               timestamp: ahora,
+              torno: clasesPorTipo ? primeraReserva.incluyeTorno === true : null,
             })
           : {
               clasesConsumidas: 0,
@@ -380,6 +390,7 @@ export async function canjearTarjeta(db, uid, { codigo, orderId, bono } = {}) {
           tipo: "bono",
           tipoTaller: "bono_mensual",
           numeroClases,
+          ...(clasesPorTipo ? { clasesPorTipo } : {}),
           ...primeraSesion,
           precioBase: 0,
           precioTotal: Number(tarjeta.precioTotal) || 0,
@@ -499,7 +510,7 @@ export async function canjearTarjeta(db, uid, { codigo, orderId, bono } = {}) {
 
 // --- tipo "usarBono" ------------------------------------------------------------
 
-export async function usarBono(db, uid, { bonoId, fecha, turno } = {}) {
+export async function usarBono(db, uid, { bonoId, fecha, turno, torno: tornoElegido } = {}) {
   bonoId = String(bonoId || "");
   fecha = String(fecha || "");
   turno = String(turno || "").replaceAll(" a ", "-").trim();
@@ -521,6 +532,16 @@ export async function usarBono(db, uid, { bonoId, fecha, turno } = {}) {
     return fallo(409, estado === "Caducado" ? "Tu bono está caducado." : "No quedan clases disponibles en este bono.", {
       codigo: estado === "Caducado" ? "caducado" : "agotado",
     });
+  }
+
+  // Bono con clases con y sin torno: la persona elige de cuál es esta clase
+  const porTipo = !!(bono.clasesPorTipo && typeof bono.clasesPorTipo === "object");
+  if (porTipo) {
+    if (typeof tornoElegido !== "boolean") {
+      return fallo(400, "Elige si la clase es con torno o sin torno.", { codigo: "tipo_clase" });
+    }
+    const sinTipo = motivoTipoNoDisponible(bono, tornoElegido);
+    if (sinTipo) return fallo(409, sinTipo, { codigo: "tipo_clase" });
   }
 
   const claseId = String(bono.claseId || "");
@@ -570,7 +591,7 @@ export async function usarBono(db, uid, { bonoId, fecha, turno } = {}) {
   const orderId = String(ahora.getTime()).slice(-12);
   const nombreClase = String(bono.clase || clase?.nombre || "Bono");
   const modalidad = String(bono.modalidad || clase?.modalidad || "");
-  const torno = normalizarMetodo({ metodo: modalidad }) === "torno";
+  const torno = porTipo ? tornoElegido : normalizarMetodo({ metodo: modalidad }) === "torno";
 
   const carpeta = `reservas/${carpetaTaller}/${fecha}/${turno}`;
   const clave = db.ref(carpeta).push().key;
@@ -581,7 +602,8 @@ export async function usarBono(db, uid, { bonoId, fecha, turno } = {}) {
     fecha,
     turno,
     modalidad,
-    metodo: modalidad,
+    // Con clases con y sin torno, el método es el de esta clase (no cuenta como torno si no lo es)
+    metodo: porTipo ? (torno ? "torno" : "sin torno") : modalidad,
     precio: 0,
     precioBase: 0,
     precioTotal: 0,
@@ -604,10 +626,24 @@ export async function usarBono(db, uid, { bonoId, fecha, turno } = {}) {
   );
   if (!resultado.ok) return resultado;
 
-  // La clase se descuenta con una transacción: dos reservas a la vez no gastan la misma
+  // La clase se descuenta con una transacción, que apunta también la sesión (con su tipo):
+  // dos reservas a la vez no gastan la misma clase ni la última de un tipo
+  const sesionClave = db.ref(`usuarios/${uid}/bonos/${bonoId}/sesionesConsumidas`).push().key;
+  const sesion = {
+    fecha,
+    turno,
+    taller: nombreClase,
+    clase: nombreClase,
+    reservaId: clave,
+    timestamp,
+    ...(porTipo ? { torno } : {}),
+  };
+  let sinTipo = "";
   const { committed } = await bonoRef.transaction((actual) => {
     if (actual === null) return actual;
     if (obtenerEstadoVisibleBono(actual) !== "Activo") return;
+    sinTipo = porTipo ? motivoTipoNoDisponible(actual, torno) : "";
+    if (sinTipo) return;
 
     const restantes = Math.max(Number(actual.clasesRestantes || 0) - 1, 0);
     return {
@@ -616,26 +652,19 @@ export async function usarBono(db, uid, { bonoId, fecha, turno } = {}) {
       clasesRestantes: restantes,
       estadoBono: restantes === 0 ? "agotado" : "activo",
       ultimaSesionReservada: fecha,
+      sesionesConsumidas: { ...(actual.sesionesConsumidas || {}), [sesionClave]: sesion },
       actualizadoEn: timestamp,
     };
   });
 
   if (!committed) {
     await db.ref(`${carpeta}/${clave}`).remove();
+    if (sinTipo) return fallo(409, sinTipo, { codigo: "tipo_clase" });
     return fallo(409, "No quedan clases disponibles en este bono.", { codigo: "agotado" });
   }
 
-  const sesionClave = db.ref(`usuarios/${uid}/bonos/${bonoId}/sesionesConsumidas`).push().key;
   const listaClave = db.ref(`usuarios/${uid}/listaReservas`).push().key;
   await db.ref().update({
-    [`usuarios/${uid}/bonos/${bonoId}/sesionesConsumidas/${sesionClave}`]: {
-      fecha,
-      turno,
-      taller: nombreClase,
-      clase: nombreClase,
-      reservaId: clave,
-      timestamp,
-    },
     [`usuarios/${uid}/listaReservas/${listaClave}`]: { ...reserva, reservaId: clave },
   });
 

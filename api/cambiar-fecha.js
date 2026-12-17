@@ -48,7 +48,7 @@ import { hoyMadrid } from "../src/utils/formatoFecha.js";
 import { normalizarConfigEspacio } from "../src/utils/configEspacio.js";
 import { usaTorno } from "../src/utils/aforo.js";
 import { escribirConAforo, textoGrupoNoCabe } from "./_reservarServidor.js";
-import { diasEntreSesionesDe, fechaMinimaSiguiente, sumarDias } from "../src/utils/sesionesTaller.js";
+import { diasEntreSesionesDe, fechaMinimaSiguiente, fichaDeSesion, sumarDias } from "../src/utils/sesionesTaller.js";
 
 import { fechaDMA } from "../src/utils/formatoFecha.js";
 import { motivoFechaFueraDeBono, reglasFechaBono, sesionBonoRepetida } from "../src/utils/estadoBono.js";
@@ -185,7 +185,10 @@ async function contextoDeLaClase(segmentos, reserva) {
 
   return {
     carpeta,
-    clase: clase.exists() ? conTurnosExtra(clase.val(), turnosExtra[claseId]) : null,
+    // Los turnos de la sesión de esta reserva (una sesión puede durar distinto que la primera);
+    // `claseTaller` es la ficha sin ajustar, para elegir otra sesión del mismo pedido
+    clase: clase.exists() ? fichaDeSesion(conTurnosExtra(clase.val(), turnosExtra[claseId]), Number(reserva.sesionCurso) || 1) : null,
+    claseTaller: clase.exists() ? conTurnosExtra(clase.val(), turnosExtra[claseId]) : null,
     bloqueos: bloqueos.val() || {},
     fechasHabilitadas: habilitadas.val() || {},
     reservasGrupos: grupos.val() || {},
@@ -611,7 +614,12 @@ async function resolverSesiones({ accion, encontrada, cuerpo, ahoraMs, res, conf
     const ev = evaluarCambio(elegida.reserva, ahoraMs, config);
     const { min, max } = limitesDeSesion(sesiones, numero, diasEntre);
     const opciones = ev.ok
-      ? opcionesDeCambio({ ...contexto, reserva: elegida.reserva, ahoraMs })
+      ? opcionesDeCambio({
+          ...contexto,
+          clase: fichaDeSesion(contexto.claseTaller, numero),
+          reserva: elegida.reserva,
+          ahoraMs,
+        })
           .filter((o) => (!min || o.fecha >= min) && (!max || o.fecha <= max))
       : [];
 

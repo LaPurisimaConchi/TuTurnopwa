@@ -2,7 +2,7 @@
 // Conversión entre la ficha de un taller en Firebase (clases/{id}) y el
 // formulario del panel admin. Son funciones puras, sin acceso a la base de datos.
 import { edicionesDeClase } from "./monografico";
-import { diasEntreSesionesDe } from "./sesionesTaller";
+import { diasEntreSesionesDe, duracionesSesionesDe, tornoPorSesionDe } from "./sesionesTaller";
 import { categoriasDe } from "../categoriasDeSiempre";
 import {
   DURACION_POR_DEFECTO_MIN,
@@ -48,6 +48,8 @@ export const FORMULARIO_VACIO = {
   secciones: [],
   sesiones: "1",
   diasEntreSesiones: [], // días mínimos entre sesiones: [entre la 1 y la 2, entre la 2 y la 3…]
+  tornoPorSesion: [], // con el método torno, qué sesiones lo usan: [true, false…]
+  duracionesSesiones: [], // horas de cada sesión ("3", "2.5"…); la 1 es `duracionHoras`
   modalidad: "metodos",
   metodos: { torno: true, "modelado a mano": true, "decoración con esmaltes": false },
   precios: { torno: "", modelado: "", decoracion: "" },
@@ -68,6 +70,9 @@ export const FORMULARIO_VACIO = {
     distribucionClases: "",
     incluyeDecoracion: false,
     extraCambioTorno: "",
+    // Con torno, sin torno o con y sin torno («mixto»: la tabla dice qué clases lo usan)
+    tipoTorno: "sinTorno",
+    tornoPorClase: [],
   },
   // Duración de cada sesión en horas (3 por defecto). El horario solo lleva la hora de
   // inicio: la de fin sale de esta duración al guardar (`utils/duracionTurno.js`)
@@ -180,6 +185,11 @@ export function formularioDesdeClase(id, clase = {}) {
     duracionHoras: horasDesdeMinutos(duracionMin),
     sesiones: String(clase.sesiones || 1),
     diasEntreSesiones: diasEntreSesionesDe(clase).map(String),
+    tornoPorSesion: tornoPorSesionDe(clase, Math.max(Math.round(Number(clase.sesiones)) || 1, 1)),
+    // Una por sesión (la primera es `duracionHoras`)
+    duracionesSesiones: duracionesSesionesDe(clase, Math.max(Math.round(Number(clase.sesiones)) || 1, 1)).map(
+      (minutos, i) => (i > 0 ? horasDesdeMinutos(minutos) : "")
+    ),
     modalidad,
     metodos: metodosMarcados,
     precios: {
@@ -214,6 +224,8 @@ export function formularioDesdeClase(id, clase = {}) {
       extraCambioTorno: clase.permiteCambioTorno
         ? String(clase.extraCambioTorno ?? clase.ExtraCambioTorno ?? "")
         : "",
+      tipoTorno: tipoTornoDeFicha(clase),
+      tornoPorClase: Array.isArray(clase.tornoPorClase) ? clase.tornoPorClase.map((v) => v === true) : [],
     },
     // En el formulario el horario solo lleva las horas de inicio («11:30, 17:30»)
     horarios: Object.fromEntries(
@@ -305,6 +317,68 @@ export function suplementosDesdeFormulario(lista = []) {
   return resultado.length ? resultado : null;
 }
 
+// ¿Se puede elegir el torno en este taller? (método torno marcado, con o sin variantes)
+export const formularioConTorno = (form) =>
+  form.tipoProducto !== "bono" &&
+  (form.modalidad === "metodos" || form.modalidad === "variante") &&
+  !!form.metodos?.torno;
+
+// `tornoPorSesion` que se guarda en la ficha: null si no aplica o si todas usan el torno
+export function tornoPorSesionDeFormulario(form) {
+  const sesiones = Math.round(numeroPositivo(form.sesiones));
+  if (form.monografico || !formularioConTorno(form) || !(sesiones > 1 && sesiones <= 30)) return null;
+  const plan = Array.from({ length: sesiones }, (_, i) => form.tornoPorSesion?.[i] !== false);
+  return plan.every(Boolean) ? null : plan;
+}
+
+// `duracionesSesiones` que se guarda en la ficha (minutos; la primera, la del taller): null si
+// no aplica o si todas duran lo mismo. Una casilla vacía o no válida dura como la primera.
+export function duracionesSesionesDeFormulario(form, duracionMinutos) {
+  const sesiones = Math.round(numeroPositivo(form.sesiones));
+  if (form.monografico || form.tipoProducto === "bono" || !(sesiones > 1 && sesiones <= 30)) return null;
+  const lista = Array.from({ length: sesiones }, (_, i) =>
+    i === 0 ? duracionMinutos : minutosDesdeHoras(form.duracionesSesiones?.[i]) || duracionMinutos
+  );
+  return lista.every((m) => m === duracionMinutos) ? null : lista;
+}
+
+// Clases del bono con torno, sin torno o de los dos tipos («mixto», con la tabla «Clases con
+// torno»). Las fichas anteriores sin tabla salen de su modalidad (contiene «torno» o no).
+export const modalidadEsTorno = (modalidad) => /torno/i.test(String(modalidad || ""));
+
+export function tipoTornoDeFicha(clase) {
+  const plan = Array.isArray(clase?.tornoPorClase) ? clase.tornoPorClase : [];
+  if (plan.length) {
+    if (plan.every((v) => v === true)) return "torno";
+    if (plan.every((v) => v !== true)) return "sinTorno";
+    return "mixto";
+  }
+  return modalidadEsTorno(clase?.modalidad) ? "torno" : "sinTorno";
+}
+
+export function tornoDeClaseFormulario(form, indice) {
+  const tipo = form.bono?.tipoTorno;
+  if (tipo === "torno") return true;
+  if (tipo === "sinTorno") return false;
+  const valor = form.bono?.tornoPorClase?.[indice];
+  return typeof valor === "boolean" ? valor : true;
+}
+
+// Lo que se guarda en `tornoPorClase`: una casilla por clase (todas iguales si no es mixto)
+export function tornoPorClaseDeFormulario(form) {
+  const n = Math.round(numeroPositivo(form.bono?.numeroClases));
+  if (!(n >= 1 && n <= 60)) return null;
+  return Array.from({ length: n }, (_, i) => tornoDeClaseFormulario(form, i));
+}
+
+// Texto de la modalidad que ve el cliente: sale del tipo
+export function modalidadDeFormulario(form) {
+  const tipo = form.bono?.tipoTorno;
+  if (tipo === "torno") return "torno";
+  if (tipo === "sinTorno") return "sin torno";
+  return "con y sin torno";
+}
+
 export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) {
   const esBono = form.tipoProducto === "bono";
   const duracionMinutos = minutosDesdeHoras(form.duracionHoras) || DURACION_POR_DEFECTO_MIN;
@@ -351,7 +425,9 @@ export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) 
     : marcadas.includes(original.grupo) ? original.grupo : marcadas[0];
   const grupos = [principal, ...marcadas.filter((id) => id !== principal)];
   const grupo = categorias.find((g) => g.id === principal);
-  const extraTorno = numeroPositivo(form.bono.extraCambioTorno);
+  // El cambio de una clase a torno ya no se vende (el reparto lo dice «Clases con torno»):
+  // al guardar un bono que lo tenía, se desactiva
+  const extraTorno = 0;
 
   return {
     nombre: form.nombre.trim(),
@@ -433,7 +509,7 @@ export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) 
           numeroClases: Math.round(numeroPositivo(form.bono.numeroClases)),
           diasCaducidad: Math.round(numeroPositivo(form.bono.diasCaducidad)) || 31,
           duracionClase: textoDuracion(duracionMinutos),
-          modalidad: form.bono.modalidad.trim(),
+          modalidad: modalidadDeFormulario(form),
           distribucionClases: form.bono.distribucionClases.trim() || null,
           ...(form.bono.incluyeDecoracion || original.incluyeDecoracion !== undefined
             ? { incluyeDecoracion: !!form.bono.incluyeDecoracion }
@@ -443,6 +519,7 @@ export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) 
             : original.permiteCambioTorno
             ? { permiteCambioTorno: false, extraCambioTorno: null }
             : {}),
+          tornoPorClase: tornoPorClaseDeFormulario(form),
           subtipo: original.subtipo || `${Math.round(numeroPositivo(form.bono.numeroClases))}_clases`,
         }
       : {
@@ -454,6 +531,11 @@ export function construirFicha(form, original = {}, categorias = GRUPOS_TALLER) 
                   Math.min(365, Math.max(1, Math.round(numeroPositivo(form.diasEntreSesiones?.[i])) || 28))
                 )
               : null,
+          // Qué sesiones usan el torno (solo con varias sesiones y el método torno; si
+          // todas lo usan no se guarda: es lo de siempre)
+          tornoPorSesion: tornoPorSesionDeFormulario(form),
+          // Duración de cada sesión (solo si alguna dura distinto que la primera)
+          duracionesSesiones: duracionesSesionesDeFormulario(form, duracionMinutos),
           minPersonasGrupo: numeroPositivo(form.minPersonasGrupo)
             ? Math.round(numeroPositivo(form.minPersonasGrupo))
             : null,

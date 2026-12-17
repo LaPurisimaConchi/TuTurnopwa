@@ -25,7 +25,12 @@ import {
   precioGrupoPorPersona,
   precioPorPersona,
 } from "../src/utils/precioPedido.js";
-import { datosPrimeraSesionBono, diasCaducidadBono, fechaCaducidadBono } from "../src/utils/estadoBono.js";
+import {
+  clasesPorTipoDeFicha,
+  datosPrimeraSesionBono,
+  diasCaducidadBono,
+  fechaCaducidadBono,
+} from "../src/utils/estadoBono.js";
 import { edicionPorId, esMonografico } from "../src/utils/monografico.js";
 import { sesionesDeTaller } from "../src/utils/sesionesTaller.js";
 import { hoyMadrid } from "../src/utils/formatoFecha.js";
@@ -227,6 +232,17 @@ async function pedidoDeBono(db, uid, orderId, cuerpo) {
     Math.max(1, Math.round(Number(ficha.numeroClases ?? ficha.NumeroClases ?? 4)) || 4),
     MAX_CLASES_BONO
   );
+  // Clases con y sin torno (si la ficha las reparte); la primera ya dice de cuál es
+  const clasesPorTipo = clasesPorTipoDeFicha(ficha, {
+    numeroClases,
+    cambioTorno: ficha.permiteCambioTorno === true && cuerpo.cambioTorno === true,
+  });
+  const primeraConTorno = primera?.reserva?.incluyeTorno === true;
+  if (clasesPorTipo && primera && !(primeraConTorno ? clasesPorTipo.torno : clasesPorTipo.sinTorno)) {
+    return fallo(409, primeraConTorno ? "Este bono no tiene clases con torno." : "Este bono no tiene clases sin torno.", {
+      codigo: "tipo_clase",
+    });
+  }
   const nombre = nombreDeTaller(ficha, claseId) || "Bono mensual";
   const ahora = new Date().toISOString();
   // Caduca los días que diga la ficha del bono (31 por defecto) después de la primera clase
@@ -249,6 +265,7 @@ async function pedidoDeBono(db, uid, orderId, cuerpo) {
     ...(ficha.permiteCambioTorno === true
       ? { incluyeCambioTorno: cuerpo.cambioTorno === true, extraCambioTorno }
       : {}),
+    ...(clasesPorTipo ? { clasesPorTipo } : {}),
     precioBase,
     precioTotal,
     estadoPago: "pendiente",
@@ -263,6 +280,7 @@ async function pedidoDeBono(db, uid, orderId, cuerpo) {
           taller: nombre,
           reservaId: primera.ruta.split("/").pop(),
           timestamp: ahora,
+          torno: clasesPorTipo ? primeraConTorno : null,
         })
       : { clasesConsumidas: 0, clasesRestantes: numeroClases, estadoBono: "activo", sesionesConsumidas: {} }),
   };

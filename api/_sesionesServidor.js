@@ -15,7 +15,15 @@ import { hoyMadrid } from "../src/utils/formatoFecha.js";
 import { turnoYaEmpezado } from "../src/utils/cambioFecha.js";
 import { bloqueoAfectaTurno } from "../src/utils/rangosHora.js";
 import { esReservaValida, normalizarMetodo } from "../src/utils/plazasOcupadas.js";
-import { diasEntreSesionesDe, sesionesDeTaller, sumarDias } from "../src/utils/sesionesTaller.js";
+import {
+  camposTornoSesion,
+  diasEntreSesionesDe,
+  fichaDeSesion,
+  planTornoDe,
+  sesionUsaTorno,
+  sesionesDeTaller,
+  sumarDias,
+} from "../src/utils/sesionesTaller.js";
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const PEDIDO = /^\d{4,20}$/;
@@ -24,7 +32,7 @@ const sinControl = (texto) => [...texto].every((c) => c.charCodeAt(0) >= 32);
 
 // Campos de la primera reserva que no pasan a la nueva sesión
 const NO_COPIAR = [
-  "uid", "estado", "estadoPago", "reservadaHasta", "creadaEnMs", "incluyeTorno", "sobreaforo",
+  "uid", "estado", "estadoPago", "reservadaHasta", "creadaEnMs", "incluyeTorno", "tornoSesion", "tornoSesiones", "sobreaforo",
   "codigoReserva", "pagoAdmin", "ventaAdmin", "segundaSesion", "fechaPrimeraSesion", "reprogramada",
   "reprogramadaEn", "fechaOriginal", "turnoOriginal", "ultimaFechaAnterior", "procesado",
   "pagadoEn", "timestamp", "actualizadoEn", "recuperada", "recuperableHasta",
@@ -64,6 +72,15 @@ function fechaDisponibleDe(r, clase) {
   return hueco ? sumarDias(r.fecha, hueco) : guardada;
 }
 
+// La reserva de la sesión anterior es del método torno (aunque esa sesión no lo use)
+const esDeTorno = (r) => r.incluyeTorno === true || normalizarMetodo(r) === "torno";
+
+function tornoDeSiguiente(r, clase) {
+  if (!esDeTorno(r)) return false;
+  const total = Math.max(clase ? sesionesDeTaller(clase) : Number(r.sesionesCurso) || 2, 2);
+  return sesionUsaTorno(planTornoDe(r, clase, total), (Number(r.sesionCurso) || 1) + 1);
+}
+
 async function clasesDe(db, ids) {
   const mapa = {};
   await Promise.all(
@@ -95,6 +112,8 @@ export async function sesionesPendientes(db, uid) {
       fechaSesionAnterior: String(r.fecha || ""),
       fechaDisponible: fechaDisponibleDe(r, clases[String(r.claseId || "")]),
       plazas: Number(r.plazas || 1),
+      // ¿Ocupa torno la sesión que falta? (método torno y, si la ficha lo reparte, esa sesión)
+      torno: tornoDeSiguiente(r, clases[String(r.claseId || "")]),
     })),
   };
 }
@@ -165,7 +184,9 @@ export async function reservarSiguienteSesion(db, uid, { orderId, fecha, turno }
   const fechasHabilitadas = habilitadasSnap.exists() ? habilitadasSnap.val() || {} : {};
   const turnosExtra = turnosExtraDesde(extrasSnap.val() || {}, hoyMadrid());
   // La ficha con sus turnos extra (los creados desde el panel para fechas concretas)
-  const clase = claseSnap.exists() ? conTurnosExtra(claseSnap.val(), turnosExtra[origen.claseId]) : null;
+  const claseTaller = claseSnap.exists() ? conTurnosExtra(claseSnap.val(), turnosExtra[origen.claseId]) : null;
+  // Los turnos de esta sesión: si dura distinto que la primera, con su propia hora de fin
+  const clase = fichaDeSesion(claseTaller, (Number(origen.sesionCurso) || 1) + 1);
 
   // El turno tiene que existir ese día y, si pide el mínimo de personas, estar abierto
   // o que esta reserva llegue a él (como al reservar la primera sesión)
@@ -181,7 +202,9 @@ export async function reservarSiguienteSesion(db, uid, { orderId, fecha, turno }
   const totalSesiones = Math.max(clase ? sesionesDeTaller(clase) : 2, 2);
   const numeroSesion = (Number(origen.sesionCurso) || 1) + 1;
   if (numeroSesion > totalSesiones) return fallo(409, "Ya están todas las sesiones reservadas.", { codigo: "ya_reservada" });
-  const torno = origen.incluyeTorno === true || normalizarMetodo(origen) === "torno";
+  // Torno: el método de la primera y, si el taller lo reparte, el plan que guardó al reservarse
+  const camposTorno = camposTornoSesion(planTornoDe(origen, clase, totalSesiones), numeroSesion, esDeTorno(origen));
+  const torno = camposTorno.incluyeTorno;
 
   const datos = { ...origen };
   NO_COPIAR.forEach((campo) => delete datos[campo]);
@@ -214,7 +237,7 @@ export async function reservarSiguienteSesion(db, uid, { orderId, fecha, turno }
     estado: "Confirmada",
     estadoPago: "pagado",
     procesado: true,
-    incluyeTorno: torno,
+    ...camposTorno,
     orderId,
     timestamp,
     creadaEnMs: timestamp,

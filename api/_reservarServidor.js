@@ -7,6 +7,7 @@
 // (creadaEnMs) y una hora límite (reservadaHasta, mientras se paga), y después
 // cuenta la franja considerando solo las reservas que llegaron antes o a la vez.
 // Si no cabe, las borra y avisa. Dos personas a la vez nunca superan el aforo.
+import { clasesPorTipoDeFicha } from "../src/utils/estadoBono.js";
 import {
   aforoDeFranja,
   contarFranja,
@@ -22,7 +23,14 @@ import { calcularDiasAbiertos, puedeAbrirDia } from "../src/utils/diasAbiertos.j
 import { conTurnosExtra, limpiarTurno, turnoAbiertoSinMinimo, turnosDelDia, turnosMinimoDeClase } from "../src/utils/turnosFecha.js";
 import { turnosExtraDesde } from "../src/utils/turnosExtra.js";
 import { edicionPorId, edicionReservable, esMonografico } from "../src/utils/monografico.js";
-import { diasEntreSesionesDe, motivoSesionesNoValidas, sesionesDeTaller } from "../src/utils/sesionesTaller.js";
+import {
+  camposTornoSesion,
+  diasEntreSesionesDe,
+  fichaDeSesion,
+  motivoSesionesNoValidas,
+  sesionesDeTaller,
+  tornoPorSesionDe,
+} from "../src/utils/sesionesTaller.js";
 
 const ID = /^[A-Za-z0-9_-]{1,60}$/;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -39,6 +47,8 @@ const RESERVADOS = [
   "reservadaHasta",
   "creadaEnMs",
   "incluyeTorno",
+  "tornoSesion",
+  "tornoSesiones",
   "sobreaforo",
   "codigoReserva",
   "pagoAdmin",
@@ -356,6 +366,19 @@ export async function reservarConAforo(db, uid, claseId, items, { edicionId = ""
     return fallo(404, "Este taller no está disponible para reservar");
   }
 
+  // Bono con clases con y sin torno: la primera tiene que ser de un tipo que tenga
+  // (con el cambio a torno, una sin torno puede pasar a con torno)
+  if (esPrimeraSesionBono) {
+    const tipos = clasesPorTipoDeFicha(clase);
+    const conTornoPrimera = items[0]?.torno === true;
+    const puedeTorno = tipos && (tipos.torno > 0 || (clase.permiteCambioTorno === true && tipos.sinTorno > 0));
+    if (tipos && (conTornoPrimera ? !puedeTorno : !tipos.sinTorno)) {
+      return fallo(409, conTornoPrimera ? "Este bono no tiene clases con torno." : "Este bono no tiene clases sin torno.", {
+        codigo: "tipo_clase",
+      });
+    }
+  }
+
   const config = normalizarConfigEspacio(espacioSnap.exists() ? espacioSnap.val() : null);
   const bloqueos = bloqueosSnap.exists() ? bloqueosSnap.val() || {} : {};
   const hoy = hoyMadrid();
@@ -397,10 +420,19 @@ export async function reservarConAforo(db, uid, claseId, items, { edicionId = ""
 
     // Día sin horario del taller: solo se reserva si ya está abierto por otra reserva o
     // si esta llega al mínimo de personas del taller (y entonces lo abre)
-    const cerrado = await motivoDiaCerrado({ clase, fecha, turno, plazas, fechasHabilitadas, diasAbiertos });
+    // Cada sesión con sus turnos (si dura distinto que la primera, con su propia hora de fin)
+    const claseSesion = numSesiones > 1 ? fichaDeSesion(clase, Number(item.reserva.sesionCurso) || 1) : clase;
+    const cerrado = await motivoDiaCerrado({ clase: claseSesion, fecha, turno, plazas, fechasHabilitadas, diasAbiertos });
     if (cerrado) return fallo(409, cerrado, { codigo: "dia_cerrado", fecha, turno });
 
-    const torno = item.torno === true || reservaUsaTorno(metodo);
+    // En un taller de varias sesiones, la ficha dice qué sesiones usan el torno (la
+    // reserva guarda el plan para las siguientes: src/utils/sesionesTaller.js)
+    const conTorno = item.torno === true || reservaUsaTorno(metodo);
+    const camposTorno =
+      numSesiones > 1
+        ? camposTornoSesion(tornoPorSesionDe(clase, numSesiones), Number(item.reserva.sesionCurso) || 1, conTorno)
+        : { incluyeTorno: conTorno };
+    const torno = camposTorno.incluyeTorno;
     const carpeta = metodo
       ? `reservas/${rutaTaller}/${fecha}/${turno}/${metodo}`
       : `reservas/${rutaTaller}/${fecha}/${turno}`;
@@ -426,7 +458,7 @@ export async function reservarConAforo(db, uid, claseId, items, { edicionId = ""
         orderId,
         estado: "Pendiente",
         estadoPago: "pendiente",
-        incluyeTorno: torno,
+        ...camposTorno,
         creadaEnMs,
         reservadaHasta,
       },

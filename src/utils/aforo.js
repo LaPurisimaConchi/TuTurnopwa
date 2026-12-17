@@ -27,11 +27,14 @@ export function reservaVigente(data = {}, ahoraMs = Date.now()) {
   return estado === "pendiente" && Number.isFinite(hasta) && hasta > ahoraMs;
 }
 
-// Los grupos guardan `metodo: "grupo"` y el método del taller en `metodoTaller`
+// Los grupos guardan `metodo: "grupo"` y el método del taller en `metodoTaller`. Una
+// sesión de un taller de varias que no usa el torno lleva `tornoSesion: false` aunque su
+// método sea el torno (src/utils/sesionesTaller.js)
 export const usaTorno = (data = {}) =>
-  data.incluyeTorno === true ||
+  data.tornoSesion !== false &&
+  (data.incluyeTorno === true ||
   normalizarMetodo(data) === "torno" ||
-  normalizarMetodo({ metodo: data.metodoTaller }) === "torno";
+  normalizarMetodo({ metodo: data.metodoTaller }) === "torno");
 
 // Un grupo ocupa plazas si está confirmado o si está pendiente de pago con la plaza
 // guardada: el servidor le pone `reservadaHasta` al preparar el pago (api/_pedidoServidor.js)
@@ -68,6 +71,8 @@ export function recorrerOcupacion(reservas, reservasGrupos, alEncontrar, { desde
       clave: id,
       orderId: data.orderId || "",
       claseId: String(data.claseId || ""),
+      // Sesión de un taller de varias (sus turnos pueden durar distinto que los del horario)
+      sesion: Number(data.sesionCurso) || 1,
     });
   };
 

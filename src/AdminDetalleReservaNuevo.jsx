@@ -20,6 +20,7 @@ import { turnosExtraDesde } from "./utils/turnosExtra";
 import { conTurnosExtra } from "./utils/turnosFecha";
 import { crearSitioAdmin, estadoDiaAdmin, turnosDelDiaAdmin } from "./utils/reprogramarAdmin";
 import { partesSuplementos } from "./catalogoBase";
+import { fichaDeSesion } from "./utils/sesionesTaller";
 const AdminDetalleReservaNuevo = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -427,13 +428,18 @@ useEffect(() => {
   // Mismas reglas que el cliente (src/utils/cambioFecha.js): el horario semanal del taller,
   // los días abiertos a mano o por otra reserva, y un día sin horario se abre si esta misma
   // reserva llega al mínimo de personas del taller
+  // Con los turnos de la sesión de esta reserva (una sesión puede durar distinto que la primera)
+  const sesionReserva = Number(reserva?.sesionCurso) || 1;
   const claseParaFechas = useMemo(
     () =>
-      conTurnosExtra(
-        claseConfig && !claseConfig.horarios && claseConfig.horario ? { ...claseConfig, horarios: claseConfig.horario } : claseConfig,
-        turnosExtra?.[claseIdTurnos]
+      fichaDeSesion(
+        conTurnosExtra(
+          claseConfig && !claseConfig.horarios && claseConfig.horario ? { ...claseConfig, horarios: claseConfig.horario } : claseConfig,
+          turnosExtra?.[claseIdTurnos]
+        ),
+        sesionReserva
       ),
-    [claseConfig, turnosExtra, claseIdTurnos]
+    [claseConfig, turnosExtra, claseIdTurnos, sesionReserva]
   );
   const diasAbiertos = useMemo(
     () =>
@@ -1097,6 +1103,8 @@ useEffect(() => {
             <span style={styles.resumenValor}>
               {plazasReserva}
               {mostrarMetodo ? ` · ${reserva.metodo}` : ""}
+              {/* Taller de varias sesiones con torno: esta sesión no ocupa torno */}
+              {reserva.tornoSesion === false ? " (esta sesión sin torno)" : ""}
             </span>
           </div>
           {reserva.nombreTipoPieza && (

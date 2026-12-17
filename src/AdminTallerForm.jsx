@@ -6,7 +6,7 @@
 //   Se pueden ocultar, editar y borrar.
 // - Talleres de siempre sin migrar: solo fotos y visibilidad en portada.
 // Las fotos se guardan comprimidas en imagenesClases/{id}.
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Icono from "./components/Icono";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { cargarConfigEspacio } from "./configuracionEspacio";
@@ -14,7 +14,7 @@ import { ref, get, set, update } from "firebase/database";
 import { dbRealtime } from "./firebase";
 import BotonVolver from "./BotonVolver";
 import EditorTurnos from "./components/EditorTurnos";
-import EditorEdiciones, { ajustarSesiones } from "./components/EditorEdiciones";
+import EditorEdiciones, { ajustarSesiones, edicionVacia } from "./components/EditorEdiciones";
 import { turnosSeSolapan } from "./utils/rangosHora";
 import {
   cargarCategorias,
@@ -34,6 +34,8 @@ import {
   FORMULARIO_VACIO,
   GRUPO_BONOS,
   construirFicha,
+  formularioConTorno,
+  tornoDeClaseFormulario,
   formularioDesdeClase,
   generarId,
   leerTurnos,
@@ -138,6 +140,7 @@ const ICONOS_PESTANAS = {
   datos: "notas",
   pagina: "pagina",
   precios: "euro",
+  sesiones: "repetir",
   horario: "calendario",
   fotos: "camara",
   visibilidad: "ojo",
@@ -182,19 +185,62 @@ export default function AdminTallerForm() {
   const esNuevo = !idEditar;
   const esBono = form.tipoProducto === "bono";
 
-  // Pestañas de la página; la elegida se guarda en la dirección (?tab=horario)
-  const pestanas = [
+  // Pestañas de la página; la elegida se guarda en la dirección (?tab=horario). Un bono y
+  // un monográfico no tienen «Sesiones» (el monográfico las lleva en cada edición), y en el
+  // monográfico «Horario» son sus «Ediciones». La de «Sesiones» se dibuja siempre, plegada
+  // cuando no toca, para que al cambiar de tipo aparezca o desaparezca con animación
+  const esMonograficoForm = !esBono && !!form.monografico;
+  const pestanasDibujadas = [
     ...(!esFijo
       ? [
           ["datos", "Datos"],
           ["pagina", "Página"],
           ["precios", esBono ? "Bono" : "Precio y plazas"],
-          ["horario", "Horario"],
+          ["sesiones", "Sesiones", esBono || esMonograficoForm],
+          ["horario", esMonograficoForm ? "Ediciones" : "Horario"],
         ]
       : []),
     ["fotos", "Fotos"],
     ["visibilidad", "Visibilidad"],
   ];
+  const pestanas = pestanasDibujadas.filter(([, , plegada]) => !plegada);
+  // Ancho de la pestaña que se pliega (contenido + relleno), para animarlo en píxeles
+  const [anchoPlegable, setAnchoPlegable] = useState(110);
+  const medirPlegable = useCallback((nodo) => {
+    if (nodo?.scrollWidth) setAnchoPlegable(nodo.scrollWidth + 28);
+  }, []);
+  // Barra de pestañas: fundido en el lado por el que queda contenido (se desplaza en horizontal)
+  const barraPestanas = useRef(null);
+  const [bordesPestanas, setBordesPestanas] = useState({ izquierda: false, derecha: false });
+  const actualizarBordesPestanas = useCallback(() => {
+    const barra = barraPestanas.current;
+    if (!barra) return;
+    const izquierda = barra.scrollLeft > 2;
+    const derecha = barra.scrollLeft + barra.clientWidth < barra.scrollWidth - 2;
+    setBordesPestanas((previos) =>
+      previos.izquierda === izquierda && previos.derecha === derecha ? previos : { izquierda, derecha }
+    );
+  }, []);
+  useEffect(() => {
+    const barra = barraPestanas.current;
+    if (!barra) return undefined;
+    actualizarBordesPestanas();
+    // Cambia al cambiar el ancho de la ventana o el de alguna pestaña
+    const observador = new ResizeObserver(actualizarBordesPestanas);
+    observador.observe(barra);
+    [...barra.children].forEach((hijo) => observador.observe(hijo));
+    return () => observador.disconnect();
+  }, [actualizarBordesPestanas, esFijo, esBono, cargando]);
+  const FUNDIDO = "28px";
+  const mascaraPestanas =
+    bordesPestanas.izquierda || bordesPestanas.derecha
+      ? (() => {
+          const mascara = `linear-gradient(to right, ${
+            bordesPestanas.izquierda ? `transparent, #000 ${FUNDIDO}` : "#000, #000"
+          }, ${bordesPestanas.derecha ? `#000 calc(100% - ${FUNDIDO}), transparent` : "#000"})`;
+          return { maskImage: mascara, WebkitMaskImage: mascara };
+        })()
+      : undefined;
   const pestanaPedida = searchParams.get("tab");
   const pestana = pestanas.some(([clave]) => clave === pestanaPedida)
     ? pestanaPedida
@@ -205,6 +251,50 @@ export default function AdminTallerForm() {
     setSearchParams(nuevos, { replace: true });
   };
   const ocultaSi = (clave) => (pestana === clave ? "" : " hidden");
+
+  // La pestaña elegida se centra en la barra si no caben todas (en móvil): se desplaza solo
+  // la barra, no la página
+  useEffect(() => {
+    const barra = barraPestanas.current;
+    const boton = barra?.querySelector('[role="tab"][aria-selected="true"]');
+    if (!barra || !boton || barra.scrollWidth <= barra.clientWidth) return;
+    const reducido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    barra.scrollTo({
+      left:
+        barra.scrollLeft +
+        (boton.getBoundingClientRect().left - barra.getBoundingClientRect().left) -
+        (barra.clientWidth - boton.offsetWidth) / 2,
+      behavior: reducido ? "auto" : "smooth",
+    });
+  }, [pestana, cargando]);
+
+  // Pestaña «Sesiones»: número de sesiones, días entre ellas y qué sesiones usan el torno
+  const numSesiones = Math.round(Number(form.sesiones));
+  const conTornoSesiones = formularioConTorno(form);
+  // Filas de la tabla (al menos una: la duración del taller va en ella) y sus columnas
+  const filasSesiones = numSesiones >= 1 && numSesiones <= 30 ? numSesiones : 1;
+  const tornoEnTabla = conTornoSesiones && filasSesiones > 1;
+  const columnasSesiones = tornoEnTabla
+    ? "sm:grid-cols-[6rem_10rem_9rem_1fr]"
+    : filasSesiones > 1
+    ? "sm:grid-cols-[6rem_10rem_1fr]"
+    : "sm:grid-cols-[6rem_1fr]";
+  // Duración de una sesión (horas); sin tocar = la de la sesión 1
+  const cambiarDuracionSesion = (indice, valor) =>
+    setForm((prev) => {
+      const total = Math.round(Number(prev.sesiones));
+      // Las que no se han tocado siguen sin valor (duran como la primera)
+      const lista = Array.from({ length: total }, (_, j) => prev.duracionesSesiones?.[j]);
+      lista[indice] = valor;
+      return { ...prev, duracionesSesiones: lista };
+    });
+  const cambiarTornoSesion = (indice, valor) =>
+    setForm((prev) => {
+      const total = Math.round(Number(prev.sesiones));
+      const lista = Array.from({ length: total }, (_, j) => prev.tornoPorSesion?.[j] !== false);
+      lista[indice] = valor;
+      return { ...prev, tornoPorSesion: lista };
+    });
 
   const todasLasCategorias = categorias;
   // Los bonos van siempre en su categoría y pueden marcar otras; los talleres, solo las demás
@@ -305,14 +395,22 @@ export default function AdminTallerForm() {
     return otras.length ? otras : ["crear_piezas"];
   };
 
-  const cambiarTipoProducto = (tipo) =>
+  // «Qué vas a crear» (solo al crear): taller, taller monográfico (un taller con
+  // `monografico`) o bono
+  const cambiarTipoProducto = (eleccion) => {
+    const tipo = eleccion === "bono" ? "bono" : "taller";
     setForm((prev) => ({
       ...prev,
       tipoProducto: tipo,
+      monografico: eleccion === "monografico",
+      // Un monográfico necesita al menos una edición: sale una ya para rellenar
+      ediciones:
+        eleccion === "monografico" && !prev.ediciones.length ? [edicionVacia(prev.sesionesCurso)] : prev.ediciones,
       requiereCuenta: tipo === "bono" ? true : prev.tipoProducto === "bono" ? false : prev.requiereCuenta,
       modalidad: tipo === "bono" ? "unico" : prev.modalidad,
       grupos: gruposAlCambiarTipo(prev, tipo),
     }));
+  };
 
   const alternarCategoria = (id) => {
     // Al marcar una se quita el aviso de que faltaba
@@ -552,12 +650,35 @@ export default function AdminTallerForm() {
       form.minPersonasGrupo !== "" &&
       (numeroPositivo(form.minPersonasGrupo) < 2 || numeroPositivo(form.minPersonasGrupo) > 45)
     ) {
-      return fallo("precios", "El mínimo de personas para habilitar un día debe estar entre 2 y 45.");
+      return fallo("horario", "El mínimo de personas para habilitar un día debe estar entre 2 y 45.");
+    }
+
+    // Duración de cada sesión (sin tocar = la de la primera): tiene que valer y no hacer que un
+    // turno del horario acabe pasada la medianoche
+    if (!esBono && !form.monografico && Math.round(Number(form.sesiones)) > 1) {
+      for (let i = 1; i < Math.round(Number(form.sesiones)); i += 1) {
+        // Sin tocar dura como la primera; borrada hay que rellenarla
+        if (form.duracionesSesiones?.[i] === undefined) continue;
+        const minutos = minutosDesdeHoras(form.duracionesSesiones[i]);
+        if (!minutos) {
+          return fallo(
+            "sesiones",
+            `La duración de la sesión ${i + 1} debe estar entre ${textoDuracion(DURACION_MIN)} y ${textoDuracion(DURACION_MAX)}.`
+          );
+        }
+        const pasadas = horasInvalidas(form.horarios, minutos);
+        if (pasadas.length) {
+          return fallo(
+            "sesiones",
+            `Con ${textoDuracion(minutos)}, la sesión ${i + 1} acabaría pasada la medianoche en el turno de las ${pasadas[0]}.`
+          );
+        }
+      }
     }
 
     if (!duracionMin) {
       return fallo(
-        "horario",
+        !esBono && !form.monografico ? "sesiones" : "horario",
         `La duración de cada sesión debe estar entre ${textoDuracion(DURACION_MIN)} y ${textoDuracion(DURACION_MAX)}.`
       );
     }
@@ -566,6 +687,9 @@ export default function AdminTallerForm() {
       const sesiones = Math.round(numeroPositivo(form.sesionesCurso));
       if (!(sesiones >= 1 && sesiones <= 30)) {
         return fallo("horario", "Indica cuántas sesiones tiene el curso (de 1 a 30).");
+      }
+      if (!form.ediciones.length) {
+        return fallo("horario", "Añade al menos una edición con sus fechas.");
       }
       for (const [i, edicion] of form.ediciones.entries()) {
         if (edicion.fechas.length !== sesiones || edicion.fechas.some((f) => !f.fecha)) {
@@ -830,6 +954,77 @@ export default function AdminTallerForm() {
   const input = "w-full border border-gray-300 rounded-xl px-3 py-2 text-base bg-white";
   const label = "block font-bold text-sm mb-1 text-tinta";
   const seccion = "bg-white rounded-2xl border border-linea p-5 shadow-sm space-y-4";
+
+  // Duración de cada sesión: en «Sesiones» para un taller normal; en «Horario» (o
+  // «Ediciones») para un bono o un monográfico, que no tienen esa pestaña
+  const duracionEnSesiones = !esBono && !form.monografico;
+  // Avisos al cambiar la duración (turnos que se recalculan, sección escrita a mano…)
+  const avisosDuracion = (
+    <>
+                {duracionCambia && (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                    Pasa de {textoDuracion(duracionAntes)} a {textoDuracion(duracionMin)}. Al guardar, los turnos del horario
+                    se recalculan para las reservas nuevas; las ya hechas conservan su horario de antes.
+                  </p>
+                )}
+                {hayDuracionesDistintas && (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                    Este taller tiene turnos de distinta duración. Al guardar, todos pasarán a durar {textoDuracion(duracionMin)}.
+                  </p>
+                )}
+                {form.secciones.map((seccion, indice) =>
+                  esSeccionDuracion(seccion) ? (
+                    <div
+                      key={indice}
+                      className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 space-y-1"
+                    >
+                      <p>
+                        La página tiene una sección escrita a mano, «{seccion.titulo}», que habla de la duración. No se
+                        actualiza sola con este campo: revísala cuando lo cambies. Si la quitas, la ficha enseña la
+                        duración de aquí ({textoDuracion(duracionMin) || "—"}).
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => quitarSeccion(indice)}
+                        className="underline font-semibold"
+                      >
+                        Quitar esta sección y usar la duración automática
+                      </button>
+                    </div>
+                  ) : null
+                )}
+    </>
+  );
+  const bloqueDuracion = (
+              <div className="rounded-xl border border-linea bg-crema p-4 space-y-2">
+                <label htmlFor="taller-duracion" className={label}>
+                  {esBono ? "Duración de cada clase (horas)" : "Duración de cada sesión (horas)"}
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    id="taller-duracion"
+                    type="number"
+                    min={DURACION_MIN / 60}
+                    max={DURACION_MAX / 60}
+                    step="0.25"
+                    inputMode="decimal"
+                    className={input + " max-w-[8rem]"}
+                    value={form.duracionHoras}
+                    onChange={(e) => cambiar("duracionHoras", e.target.value)}
+                  />
+                  <span className="text-sm text-tinta-suave">
+                    {duracionMin ? `= ${textoDuracion(duracionMin)}` : "Entre 15 minutos y 12 horas"}
+                  </span>
+                </div>
+                <p className="text-xs text-tinta-suave">
+                  {form.monografico && !esBono
+                    ? "En cada sesión de las ediciones solo se pone la hora de inicio: la de fin sale de esta duración (se puede cambiar en una sesión concreta)."
+                    : "En el horario solo se pone la hora de inicio: la de fin sale de esta duración. Con 3 horas, un turno que empieza a las 11:30 acaba a las 14:30."}
+                  {" "}Las 3 horas son lo habitual; usa 2,5 para dos horas y media.
+                </p>
+                {avisosDuracion}
+              </div>
+  );
   const botonMini =
     "px-2.5 py-1 rounded-lg border border-linea bg-crema text-sm disabled:opacity-30";
 
@@ -898,13 +1093,19 @@ export default function AdminTallerForm() {
         </div>
 
         <form onSubmit={handleGuardar} className="space-y-5">
+          <div className="sticky top-2 z-20 rounded-2xl border border-linea bg-white/95 p-1.5 shadow-md backdrop-blur">
+          {/* Si no caben, los laterales se funden para que se note que se puede desplazar */}
           <div
+            ref={barraPestanas}
+            onScroll={actualizarBordesPestanas}
+            onTransitionEnd={actualizarBordesPestanas}
             role="tablist"
             aria-label="Secciones del taller"
-            className="sticky top-2 z-20 flex gap-1.5 overflow-x-auto rounded-2xl border border-linea bg-white/95 p-1.5 shadow-md backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex gap-1.5 overflow-x-auto rounded-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            style={mascaraPestanas}
           >
-            {pestanas.map(([clave, texto]) => {
-              const activa = pestana === clave;
+            {pestanasDibujadas.map(([clave, texto, plegada]) => {
+              const activa = pestana === clave && !plegada;
               const conError =
                 pestanaError === clave || (clave === "horario" && turnosInvalidos.length > 0);
               return (
@@ -913,17 +1114,39 @@ export default function AdminTallerForm() {
                   type="button"
                   role="tab"
                   aria-selected={activa}
+                  aria-hidden={plegada || undefined}
+                  tabIndex={plegada ? -1 : undefined}
                   onClick={() => setPestana(clave)}
-                  className={`relative flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-200 ${
+                  // La que se pliega anima su ancho (medido) y su crecimiento; las demás no
+                  // se encogen, como siempre: la barra se desplaza si no caben
+                  style={
+                    plegada === undefined
+                      ? undefined
+                      : {
+                          flexGrow: plegada ? 0 : 1,
+                          minWidth: plegada ? 0 : anchoPlegable,
+                          maxWidth: plegada ? 0 : anchoPlegable + 400,
+                        }
+                  }
+                  className={`relative flex flex-1 items-center justify-center whitespace-nowrap rounded-xl py-2.5 text-sm font-semibold transition-all duration-300 ease-in-out motion-reduce:transition-none ${
+                    plegada === undefined
+                      ? "px-3.5"
+                      : plegada
+                      ? "pointer-events-none -ml-1.5 overflow-hidden px-0 opacity-0"
+                      : "overflow-hidden px-3.5 opacity-100"
+                  } ${
                     activa
                       ? "bg-terracota text-white shadow-sm"
                       : "text-tinta-suave hover:bg-mostaza-suave hover:text-tinta"
                   }`}
                 >
-                  <span aria-hidden="true" className={activa ? "" : "grayscale opacity-70"}>
-                    <Icono nombre={ICONOS_PESTANAS[clave]} color={activa ? "currentColor" : undefined} />
+                  <span ref={plegada === undefined ? undefined : medirPlegable} className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className={activa ? "" : "grayscale opacity-70"}>
+                      <Icono nombre={ICONOS_PESTANAS[clave]} color={activa ? "currentColor" : undefined} />
+                    </span>
+                    {/* Al cambiar el nombre («Precio y plazas» ↔ «Bono») entra con un fundido */}
+                    <span key={texto} className="pestana-aparece">{texto}</span>
                   </span>
-                  {texto}
                   {conError && (
                     <span
                       role="img"
@@ -934,6 +1157,7 @@ export default function AdminTallerForm() {
                 </button>
               );
             })}
+          </div>
           </div>
 
           {!esFijo && (
@@ -946,12 +1170,20 @@ export default function AdminTallerForm() {
                   <select
                     id="taller-tipo"
                     className={input}
-                    value={form.tipoProducto}
+                    value={esBono ? "bono" : form.monografico ? "monografico" : "taller"}
                     onChange={(e) => cambiarTipoProducto(e.target.value)}
                   >
-                    <option value="taller">Taller (se reserva una fecha)</option>
-                    <option value="bono">Bono mensual (varias clases en un mes)</option>
+                    <option value="taller">Taller</option>
+                    <option value="monografico">Taller monográfico</option>
+                    <option value="bono">Bono</option>
                   </select>
+                  {form.monografico && !esBono && (
+                    <p className="text-xs text-tinta-suave mt-1">
+                      Solo en fechas concretas: no tiene horario semanal, se da en ediciones de varias sesiones
+                      (un día puede tener dos), que se reservan enteras. Cuando pasa la primera fecha de la
+                      última edición, el taller se oculta solo.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1098,61 +1330,6 @@ export default function AdminTallerForm() {
                 />
               </div>
 
-              {!esBono && (
-                <div className="sm:w-1/2">
-                  <label htmlFor="taller-sesiones" className={label}>Sesiones</label>
-                  <input
-                    id="taller-sesiones"
-                    type="number"
-                    min="1"
-                    className={input}
-                    value={form.sesiones}
-                    onChange={(e) => cambiar("sesiones", e.target.value)}
-                  />
-                  <p className="text-xs text-tinta-suave mt-1">
-                    Con 2 o más, el cliente puede reservar todas las sesiones de una vez
-                    (cada una en su día) o solo la primera y el resto más adelante.
-                  </p>
-                </div>
-              )}
-
-              {!esBono && !form.monografico && Math.round(Number(form.sesiones)) > 1 && Math.round(Number(form.sesiones)) <= 30 && (
-                <div>
-                  <p className={label}>Tiempo mínimo entre sesiones (días)</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
-                    {Array.from({ length: Math.round(Number(form.sesiones)) - 1 }, (_, i) => i).map((i) => (
-                      <div key={i}>
-                        <label htmlFor={`taller-dias-sesiones-${i}`} className="block text-xs text-tinta-suave mb-1">
-                          Entre la sesión {i + 1} y la {i + 2}
-                        </label>
-                        <input
-                          id={`taller-dias-sesiones-${i}`}
-                          type="number"
-                          min="1"
-                          max="365"
-                          className={input}
-                          value={form.diasEntreSesiones?.[i] ?? "28"}
-                          onChange={(e) =>
-                            setForm((prev) => {
-                              const dias = Array.from(
-                                { length: Math.round(Number(prev.sesiones)) - 1 },
-                                (_, j) => prev.diasEntreSesiones?.[j] ?? "28"
-                              );
-                              dias[i] = e.target.value;
-                              return { ...prev, diasEntreSesiones: dias };
-                            })
-                          }
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <p className="text-xs text-tinta-suave mt-1">
-                    Cada sesión tiene que caer al menos esos días después de la anterior. Por defecto 28
-                    (4 semanas). Antes de reservar la siguiente sesión, la persona tendrá que hablar con el taller
-                    para confirmar que todo está listo.
-                  </p>
-                </div>
-              )}
             </section>
           )}
 
@@ -1531,36 +1708,6 @@ export default function AdminTallerForm() {
                   <Link to="/admin-espacio" className="underline">Espacio</Link>.
                 </p>
               )}
-              {!esBono && (
-                <div className="sm:w-1/2">
-                  <label htmlFor="taller-min-grupo" className={label}>
-                    Mínimo de personas para habilitar un día
-                  </label>
-                  <input
-                    id="taller-min-grupo"
-                    type="number"
-                    min="2"
-                    max="45"
-                    placeholder="5"
-                    className={`${input} disabled:opacity-50 disabled:cursor-not-allowed`}
-                    value={form.minPersonasGrupo}
-                    disabled={form.monografico}
-                    onChange={(e) => cambiar("minPersonasGrupo", e.target.value)}
-                  />
-                  {form.monografico && (
-                    <p className="text-xs text-red-600 mt-1">
-                      No aplica a un taller monográfico: solo se reserva en sus fechas
-                      concretas, no hay días que habilitar.
-                    </p>
-                  )}
-                  <p className="text-xs text-tinta-suave mt-1">
-                    Por defecto 5. Los días en que el taller no se da normalmente se
-                    pueden reservar si se juntan al menos estas personas. El mínimo
-                    para una reserva de grupo es el mismo para todos los talleres y
-                    se cambia en «Espacio».
-                  </p>
-                </div>
-              )}
               {conMetodoOVariante && (
                 <p className="text-xs text-tinta-suave">
                   Como en el resto de talleres de torno/modelado, las plazas se
@@ -1604,137 +1751,254 @@ export default function AdminTallerForm() {
                       Se cambia en la pestaña Horario, junto a las horas de inicio.
                     </p>
                   </div>
-                  <div>
-                    <label htmlFor="bono-modalidad" className={label}>Modalidad</label>
-                    <input
-                      id="bono-modalidad"
-                      className={input}
-                      value={form.bono.modalidad}
-                      onChange={(e) => cambiarAnidado("bono", "modalidad", e.target.value)}
-                      placeholder="torno, modelado a mano…"
-                    />
+                  <div className="sm:col-span-2">
+                    <p className={label}>Clases con torno</p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Clases con torno">
+                      {[
+                        ["torno", "Con torno", "Todas las clases usan el torno."],
+                        ["sinTorno", "Sin torno", "Ninguna clase usa el torno."],
+                        ["mixto", "Con y sin torno", "Eliges qué clases lo usan."],
+                      ].map(([valor, titulo, ayuda]) => (
+                        <label
+                          key={valor}
+                          className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-sm ${
+                            form.bono.tipoTorno === valor ? "border-terracota bg-terracota-suave" : "border-linea"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="bono-tipo-torno"
+                            className="mt-1"
+                            checked={form.bono.tipoTorno === valor}
+                            onChange={() => cambiarAnidado("bono", "tipoTorno", valor)}
+                          />
+                          <span>
+                            <span className="block font-semibold text-tinta">{titulo}</span>
+                            <span className="block text-xs text-tinta-suave">{ayuda}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="text-xs text-tinta-suave mt-1">
+                      Las clases con torno cuentan en el límite de tornos. Los bonos ya comprados no cambian.
+                    </p>
                   </div>
-                  <div>
-                    <label htmlFor="bono-distribucion" className={label}>Distribución (opcional)</label>
-                    <input
-                      id="bono-distribucion"
-                      className={input}
-                      value={form.bono.distribucionClases}
-                      onChange={(e) => cambiarAnidado("bono", "distribucionClases", e.target.value)}
-                      placeholder="2 torno + 2 decoración"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="bono-extra" className={label}>
-                      Extra por cambiar una clase a torno (€, opcional)
-                    </label>
-                    <input
-                      id="bono-extra"
-                      type="number"
-                      min="0"
-                      step="0.5"
-                      className={input}
-                      value={form.bono.extraCambioTorno}
-                      onChange={(e) => cambiarAnidado("bono", "extraCambioTorno", e.target.value)}
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 text-sm self-end pb-2">
-                    <input
-                      type="checkbox"
-                      checked={form.bono.incluyeDecoracion}
-                      onChange={(e) => cambiarAnidado("bono", "incluyeDecoracion", e.target.checked)}
-                    />
-                    Incluye clases de decoración
-                  </label>
                 </div>
+              )}
+
+              {esBono && form.bono.tipoTorno === "mixto" && (() => {
+                // Una fila por clase con «Usa el torno»: al reservar, el cliente elige con o sin
+                // torno entre las que le quedan de cada tipo (utils/estadoBono.js)
+                const n = Math.round(Number(form.bono.numeroClases));
+                const filas = n >= 1 && n <= 60 ? n : 0;
+                if (!filas) return null;
+                const plan = Array.from({ length: filas }, (_, i) => tornoDeClaseFormulario(form, i));
+                const conTorno = plan.filter(Boolean).length;
+                const cambiarTornoClase = (indice, valor) =>
+                  setForm((prev) => {
+                    const lista = Array.from({ length: filas }, (_, i) => tornoDeClaseFormulario(prev, i));
+                    lista[indice] = valor;
+                    return { ...prev, bono: { ...prev.bono, tornoPorClase: lista } };
+                  });
+                return (
+                  <div className="mt-6 space-y-2">
+                    <p className={label}>Qué clases usan el torno</p>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {plan.map((usa, i) => (
+                        <label
+                          key={i}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-linea px-3 py-2 text-sm"
+                        >
+                          <span className="font-semibold text-tinta">Clase {i + 1}</span>
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={usa}
+                              onChange={(e) => cambiarTornoClase(i, e.target.checked)}
+                              aria-label={`La clase ${i + 1} usa el torno`}
+                            />
+                            Torno
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="text-xs text-tinta-suave">
+                      {conTorno === 0
+                        ? "Ninguna clase usa el torno."
+                        : conTorno === filas
+                        ? "Todas las clases usan el torno."
+                        : `${conTorno} con torno y ${filas - conTorno} sin torno: al reservar cada clase, el cliente elige con o sin torno entre las que le queden.`}{" "}
+                      Solo las clases con torno cuentan en el límite de tornos.
+                    </p>
+                  </div>
+                );
+              })()}
+            </section>
+          )}
+
+          {!esFijo && !esBono && (
+            <section className={seccion + ocultaSi("sesiones")}>
+              <h2 className="text-lg font-semibold text-tinta">Sesiones</h2>
+
+              {!form.monografico && (
+                <>
+                  <div className="sm:w-1/2">
+                    <label htmlFor="taller-sesiones" className={label}>Número de sesiones</label>
+                    <input
+                      id="taller-sesiones"
+                      type="number"
+                      min="1"
+                      max="30"
+                      className={input}
+                      value={form.sesiones}
+                      onChange={(e) => cambiar("sesiones", e.target.value)}
+                    />
+                    <p className="text-xs text-tinta-suave mt-1">
+                      Con 2 o más, el cliente reserva ahora la primera sesión y las siguientes más adelante,
+                      desde su perfil, cuando pasen los días mínimos.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                      <div className={`hidden sm:grid gap-3 px-3 text-xs font-semibold text-tinta-suave ${columnasSesiones}`}>
+                        <span>Sesión</span>
+                        <span>Duración</span>
+                        {tornoEnTabla && <span>Torno</span>}
+                        {filasSesiones > 1 && <span>Días mínimos hasta la siguiente</span>}
+                      </div>
+                      {Array.from({ length: filasSesiones }, (_, i) => i).map((i) => (
+                        <div
+                          key={i}
+                          // En móvil, una tarjeta: «Sesión N» y el torno arriba; duración y días debajo,
+                          // con su etiqueta (la cabecera de la tabla solo se ve en pantallas anchas)
+                          className={`grid grid-cols-2 gap-x-3 gap-y-2 items-center rounded-xl border border-linea p-3 sm:gap-3 sm:px-3 sm:py-2 ${columnasSesiones}`}
+                        >
+                          <span className={`order-1 font-semibold text-sm text-tinta sm:order-none ${tornoEnTabla ? "" : "col-span-2 sm:col-span-1"}`}>
+                            {filasSesiones > 1 ? `Sesión ${i + 1}` : "El taller"}
+                          </span>
+                          {/* La de la sesión 1 es la del taller (`duracionHoras`); las demás, la suya */}
+                          <div className="order-3 sm:order-none">
+                            <span className="mb-1 block text-xs text-tinta-suave sm:hidden">Duración</span>
+                            <div className="flex items-center gap-2">
+                            <input
+                              id={i === 0 ? "taller-duracion" : undefined}
+                              type="number"
+                              min={DURACION_MIN / 60}
+                              max={DURACION_MAX / 60}
+                              step="0.25"
+                              inputMode="decimal"
+                              className={input + " w-full min-w-0 sm:max-w-[5.5rem]"}
+                              value={
+                                i === 0
+                                  ? form.duracionHoras
+                                  : form.duracionesSesiones?.[i] === undefined
+                                  ? form.duracionHoras
+                                  : form.duracionesSesiones[i]
+                              }
+                              onChange={(e) =>
+                                i === 0 ? cambiar("duracionHoras", e.target.value) : cambiarDuracionSesion(i, e.target.value)
+                              }
+                              aria-label={filasSesiones > 1 ? `Duración de la sesión ${i + 1} en horas` : "Duración del taller en horas"}
+                            />
+                            <span className="text-xs text-tinta-suave">h</span>
+                            </div>
+                          </div>
+                          {tornoEnTabla && (
+                            <label className="order-2 flex items-center justify-self-end gap-2 text-sm sm:order-none sm:justify-self-start">
+                              <input
+                                type="checkbox"
+                                checked={form.tornoPorSesion?.[i] !== false}
+                                onChange={(e) => cambiarTornoSesion(i, e.target.checked)}
+                              />
+                              Usa el torno
+                            </label>
+                          )}
+                          {filasSesiones < 2 ? null : i < filasSesiones - 1 ? (
+                            <div className="order-4 sm:order-none">
+                            <span className="mb-1 block text-xs text-tinta-suave sm:hidden">Hasta la siguiente</span>
+                            <div className="flex items-center gap-2">
+                              <input
+                                id={`taller-dias-sesiones-${i}`}
+                                type="number"
+                                min="1"
+                                max="365"
+                                className={input + " w-full min-w-0 sm:max-w-[5.5rem]"}
+                                value={form.diasEntreSesiones?.[i] ?? "28"}
+                                onChange={(e) =>
+                                  setForm((prev) => {
+                                    const dias = Array.from(
+                                      { length: Math.round(Number(prev.sesiones)) - 1 },
+                                      (_, j) => prev.diasEntreSesiones?.[j] ?? "28"
+                                    );
+                                    dias[i] = e.target.value;
+                                    return { ...prev, diasEntreSesiones: dias };
+                                  })
+                                }
+                                aria-label={`Días mínimos entre la sesión ${i + 1} y la ${i + 2}`}
+                              />
+                              <span className="text-xs text-tinta-suave">días</span>
+                            </div>
+                            </div>
+                          ) : (
+                            <span className="order-4 self-end pb-2.5 text-xs text-tinta-suave sm:order-none sm:self-center sm:pb-0">
+                              Última sesión
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                      <p className="text-xs text-tinta-suave">
+                        En el horario solo se pone la hora de inicio: la de fin sale de la duración de cada sesión
+                        (con 3 horas, el turno de las 11:30 acaba a las 14:30). Usa 2,5 para dos horas y media.
+                      </p>
+                      {avisosDuracion}
+                      {filasSesiones > 1 && (
+                      <p className="text-xs text-tinta-suave">
+                        Cada sesión tiene que caer al menos esos días después de la anterior. Por defecto 28
+                        (4 semanas). Antes de reservar la siguiente sesión, la persona tendrá que hablar con el
+                        taller para confirmar que todo está listo.
+                      </p>
+                      )}
+                      {filasSesiones < 2 ? null : conTornoSesiones ? (
+                        <p className="text-xs text-tinta-suave">
+                          Si el cliente elige torno, las sesiones sin marcar no ocupan torno: no cuentan en el
+                          límite de plazas de torno del turno. El precio no cambia. Las reservas ya hechas
+                          conservan el reparto con el que se reservaron.
+                          {Array.from({ length: numSesiones }, (_, j) => form.tornoPorSesion?.[j] !== false).some(Boolean)
+                            ? ""
+                            : " Ahora ninguna sesión usa el torno."}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-tinta-suave">
+                          Para elegir en qué sesiones se usa el torno, activa el método torno en la pestaña{" "}
+                          <button type="button" className="font-semibold text-terracota underline" onClick={() => setPestana("precios")}>
+                            {"«Precio y plazas»"}
+                          </button>
+                          .
+                        </p>
+                      )}
+                  </div>
+                </>
               )}
             </section>
           )}
 
           {!esFijo && (
             <section className={seccion + ocultaSi("horario")}>
-              {!esBono && (
-                <label className="flex items-start gap-3 rounded-xl border border-linea bg-crema p-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="-mt-0.5 sm:mt-0"
-                    checked={form.monografico}
-                    onChange={(e) => cambiar("monografico", e.target.checked)}
-                  />
-                  <span className="text-sm">
-                    <strong>Taller monográfico</strong> (solo en fechas concretas)
-                    <span className="block text-xs text-tinta-suave mt-0.5">
-                      No tiene horario semanal: se da en ediciones de varias sesiones (un día puede tener dos), que se
-                      reservan enteras. Cuando pasa la primera fecha de la última edición,
-                      el taller se oculta solo.
-                    </span>
-                  </span>
-                </label>
-              )}
 
-              <div className="rounded-xl border border-linea bg-crema p-4 space-y-2">
-                <label htmlFor="taller-duracion" className={label}>
-                  {esBono
-                    ? "Duración de cada clase (horas)"
-                    : Number(form.sesiones) > 1 || form.monografico
-                    ? "Duración de cada sesión (horas)"
-                    : "Duración del taller (horas)"}
-                </label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <input
-                    id="taller-duracion"
-                    type="number"
-                    min={DURACION_MIN / 60}
-                    max={DURACION_MAX / 60}
-                    step="0.25"
-                    inputMode="decimal"
-                    className={input + " max-w-[8rem]"}
-                    value={form.duracionHoras}
-                    onChange={(e) => cambiar("duracionHoras", e.target.value)}
-                  />
-                  <span className="text-sm text-tinta-suave">
-                    {duracionMin ? `= ${textoDuracion(duracionMin)}` : "Entre 15 minutos y 12 horas"}
-                  </span>
-                </div>
-                <p className="text-xs text-tinta-suave">
-                  {form.monografico && !esBono
-                    ? "En cada sesión de las ediciones solo se pone la hora de inicio: la de fin sale de esta duración (se puede cambiar en una sesión concreta)."
-                    : "En el horario solo se pone la hora de inicio: la de fin sale de esta duración. Con 3 horas, un turno que empieza a las 11:30 acaba a las 14:30."}
-                  {" "}Las 3 horas son lo habitual; usa 2,5 para dos horas y media.
+              {/* Un taller normal tiene la duración en «Sesiones»; aquí solo se recuerda */}
+              {duracionEnSesiones ? (
+                <p className="rounded-xl border border-linea bg-crema p-3 text-sm text-tinta-suave">
+                  {filasSesiones > 1 ? "En la sesión 1, cada turno dura " : "Cada turno dura "}
+                  <strong className="text-tinta">{textoDuracion(duracionMin) || "—"}</strong>: la hora de fin sale de la
+                  duración{filasSesiones > 1 ? " de cada sesión" : ""}, que se cambia en la pestaña{" "}
+                  <button type="button" className="font-semibold text-terracota underline" onClick={() => setPestana("sesiones")}>
+                    Sesiones
+                  </button>
+                  .
                 </p>
-                {duracionCambia && (
-                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
-                    Pasa de {textoDuracion(duracionAntes)} a {textoDuracion(duracionMin)}. Al guardar, los turnos del horario
-                    se recalculan para las reservas nuevas; las ya hechas conservan su horario de antes.
-                  </p>
-                )}
-                {hayDuracionesDistintas && (
-                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
-                    Este taller tiene turnos de distinta duración. Al guardar, todos pasarán a durar {textoDuracion(duracionMin)}.
-                  </p>
-                )}
-                {form.secciones.map((seccion, indice) =>
-                  esSeccionDuracion(seccion) ? (
-                    <div
-                      key={indice}
-                      className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 space-y-1"
-                    >
-                      <p>
-                        La página tiene una sección escrita a mano, «{seccion.titulo}», que habla de la duración. No se
-                        actualiza sola con este campo: revísala cuando lo cambies. Si la quitas, la ficha enseña la
-                        duración de aquí ({textoDuracion(duracionMin) || "—"}).
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => quitarSeccion(indice)}
-                        className="underline font-semibold"
-                      >
-                        Quitar esta sección y usar la duración automática
-                      </button>
-                    </div>
-                  ) : null
-                )}
-              </div>
+              ) : (
+                bloqueDuracion
+              )}
 
               {form.monografico && !esBono && (
                 <>
@@ -1771,15 +2035,43 @@ export default function AdminTallerForm() {
               {!(form.monografico && !esBono) && (
                 <>
               <h2 className="text-lg font-semibold text-tinta">Horario semanal</h2>
+              {/* Lo básico a la vista; cómo funcionan «Mín.» y las fechas del panel, al desplegar */}
               <p className="text-sm text-tinta-suave">
-                Elige la hora de inicio de cada turno con los atajos o con «Otra hora» (la de fin
-                sale de la duración). Un día sin turnos es un día sin taller. Marca con «Mín.» los turnos que solo se
-                abren cuando una reserva llega al mínimo de personas del taller
-                ({form.minPersonasGrupo || 5}): hasta entonces salen en azul y solo los
-                reserva un grupo de ese tamaño. Los turnos sin marcar se reservan con
-                cualquier número de personas. Las fechas bloqueadas y habilitadas desde
-                el panel también se aplican.
+                Pon la hora de inicio de cada turno (la de fin sale de la duración). Un día sin turnos es un día sin
+                taller.
               </p>
+              <details className="group rounded-xl border border-linea bg-crema px-3 py-2 text-sm text-tinta-suave">
+                <summary className="cursor-pointer select-none font-semibold text-tinta marker:text-terracota">
+                  ¿Qué es «Mín.»?
+                </summary>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  <li>
+                    Un turno marcado «Mín.» solo se abre cuando una reserva llega al mínimo de personas del taller (
+                    {form.minPersonasGrupo || 5}). Hasta entonces sale en azul.
+                  </li>
+                  <li>Los turnos sin marcar se reservan con cualquier número de personas.</li>
+                  <li>Las fechas bloqueadas y habilitadas desde el panel también se aplican.</li>
+                </ul>
+              </details>
+
+              {/* Un bono no abre turnos; un monográfico no tiene horario semanal */}
+              {!esBono && (
+                <div className="sm:w-1/2">
+                  <label htmlFor="taller-min-grupo" className={label}>
+                    Mínimo de personas para habilitar un día
+                  </label>
+                  <input
+                    id="taller-min-grupo"
+                    type="number"
+                    min="2"
+                    max="45"
+                    placeholder="5"
+                    className={input}
+                    value={form.minPersonasGrupo}
+                    onChange={(e) => cambiar("minPersonasGrupo", e.target.value)}
+                  />
+                </div>
+              )}
 
               <label className="flex items-start gap-3 rounded-xl border border-linea bg-crema p-3 cursor-pointer">
                   <input

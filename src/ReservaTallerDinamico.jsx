@@ -39,7 +39,18 @@ import PantallaReserva from "./components/PantallaReserva";
 import SelectorDiaReserva from "./components/SelectorDiaReserva";
 import SelectorTurnoReserva from "./components/SelectorTurnoReserva";
 import SesionExtraReserva from "./components/SesionExtraReserva";
-import { diasEntreSesionesDe, fechaMinimaSiguiente, sesionesDeTaller, sumarDias, textoDias } from "./utils/sesionesTaller";
+import {
+  diasEntreSesionesDe,
+  fechaMinimaSiguiente,
+  fichaDeSesion,
+  sesionUsaTorno,
+  sesionesDeTaller,
+  sumarDias,
+  textoDias,
+  textoDuracionesSesiones,
+  textoSesionesConTorno,
+  tornoPorSesionDe,
+} from "./utils/sesionesTaller";
 import BotonConfirmarReserva from "./components/BotonConfirmarReserva";
 import AvisoDesplegable from "./components/AvisoDesplegable";
 import DatosContactoInvitado from "./components/DatosContactoInvitado";
@@ -192,6 +203,11 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
   // Talleres de varias sesiones: solo se reserva la primera; el resto se reserva más adelante
   const sesionesTotales = sesionesDeTaller(clase);
   const diasEntreSesiones = diasEntreSesionesDe(clase); // uno por hueco entre sesiones
+  // Qué sesiones usan el torno si se elige torno (pestaña «Sesiones» del panel): una
+  // sesión sin torno no mira el tope de tornos del turno
+  const planTorno = tornoPorSesionDe(clase, sesionesTotales);
+  const esTornoEn = (idMetodo, numeroSesion = 1) => idMetodo === "torno" && sesionUsaTorno(planTorno, numeroSesion);
+  const textoTornoSesiones = textoSesionesConTorno(planTorno);
   const modoSesiones = "mas_adelante"; // las sesiones siguientes se reservan después
   const [extras, setExtras] = useState([]); // sesiones 2, 3…: [{ fecha, turno }]
   const [extrasListos, setExtrasListos] = useState({});
@@ -334,12 +350,13 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
 
   const plazasDisponibles = conMetodo
     ? metodo
-      ? disponiblesDe(metodo === "torno")
+      ? disponiblesDe(esTornoEn(metodo))
       : 0
     : disponiblesDe(false);
 
-  // Con el método torno elegido, un turno sin tornos libres también está completo
-  const completoAqui = (f, t) => completo(f, t, { conTorno: conMetodo && metodo === "torno" });
+  // Con el método torno elegido (y si la primera sesión lo usa), un turno sin tornos libres
+  // también está completo
+  const completoAqui = (f, t) => completo(f, t, { conTorno: conMetodo && esTornoEn(metodo) });
 
   const variante = variantes.find((v) => v.id === varianteId) || null;
   const metodoElegido = metodos.find((m) => m.id === metodo) || null;
@@ -682,7 +699,7 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
     conMetodo && metodo
       ? metodos
           .filter((m) => m.id !== metodo)
-          .map((m) => ({ nombre: m.nombre, quedan: disponiblesDe(m.id === "torno") }))
+          .map((m) => ({ nombre: m.nombre, quedan: disponiblesDe(esTornoEn(m.id)) }))
           .filter((m) => m.quedan > 0)
       : [];
 
@@ -697,7 +714,7 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
   // tornos» y se pueden seleccionar; al elegir uno se explica qué hacer (el botón de reservar
   // sigue inactivo porque no quedan plazas de torno)
   const turnosSinTorno =
-    fecha && conMetodo && metodo === "torno"
+    fecha && conMetodo && esTornoEn(metodo)
       ? turnosDisponibles.filter((t) => completoAqui(fecha, t) && !completo(fecha, t))
       : [];
   const otrosMetodos = metodos.filter((m) => m.id !== "torno").map((m) => m.nombre.toLowerCase());
@@ -777,6 +794,12 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
                 {textoDias(diasEntreSesiones[0])} después de la primera, y antes deberás contactar con el
                 taller para confirmar que todo está listo para la siguiente sesión.
               </p>
+              {textoDuracionesSesiones(clase) && <p className="mt-1">Duración: {textoDuracionesSesiones(clase)}.</p>}
+              {textoTornoSesiones && metodos.some((m) => m.id === "torno") && (
+                <p className="mt-1">
+                  Con torno, el torno se usa en {textoTornoSesiones}; el resto de sesiones son sin torno.
+                </p>
+              )}
             </div>
           )}
 
@@ -889,13 +912,13 @@ function FormularioReservaInterno({ claseId, clase, incrustado = false, eleccion
                   <SesionExtraReserva
                     key={`${i}-${anterior}`}
                     numero={i + 2}
-                    clase={claseTurnos}
+                    clase={fichaDeSesion(claseTurnos, i + 2)}
                     desde={fechaMinimaSiguiente(anterior, diasEntreSesiones[i])}
                     fecha={extraDe(i).fecha}
                     turno={extraDe(i).turno}
                     onCambiar={(valor) => cambiarExtra(i, valor)}
                     contexto={{ fechasBloqueadas, fechasHabilitadas, reservasGrupos, diasAbiertos }}
-                    conTorno={metodo === "torno"}
+                    conTorno={esTornoEn(metodo, i + 2)}
                     plazas={plazasNum}
                     cargando={!contextoCargado}
                     onListo={marcarExtraListo}

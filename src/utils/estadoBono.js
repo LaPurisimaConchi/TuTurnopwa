@@ -147,6 +147,7 @@ export const datosPrimeraSesionBono = ({
   reservaId = "",
   timestamp = new Date().toISOString(),
   clave = "primeraSesion",
+  torno = null, // con clases por tipo: si la primera clase es con torno
 }) => {
   const restantes = Math.max(Number(numeroClases || 0) - 1, 0);
 
@@ -164,7 +165,66 @@ export const datosPrimeraSesionBono = ({
         reservaId,
         timestamp,
         primeraSesion: true,
+        ...(typeof torno === "boolean" ? { torno } : {}),
       },
     },
   };
 };
+
+// --- Clases con y sin torno ---------------------------------------------------------
+// La ficha del bono puede decir qué clases usan el torno (`tornoPorClase`: [true, false…],
+// tabla «Clases del bono» del panel). Lo que cuenta es cuántas hay de cada tipo: al comprar,
+// el bono guarda `clasesPorTipo` = { torno, sinTorno } (con el «cambio a torno» pagado, una
+// sin torno pasa a torno) y cada clase reservada guarda su tipo (`torno` en su sesión de
+// `sesionesConsumidas` e `incluyeTorno` en la reserva). Las que quedan de cada tipo se
+// calculan restando las sesiones gastadas, así una clase cancelada vuelve sola a su tipo.
+// Sin `tornoPorClase` en la ficha (o en bonos anteriores) todo sigue como antes: manda la
+// modalidad del bono.
+
+const listaDe = (valor) =>
+  Array.isArray(valor) ? valor : valor && typeof valor === "object" ? Object.values(valor) : [];
+
+// Clases de cada tipo según la ficha: { torno, sinTorno } o null si la ficha no lo reparte
+export function clasesPorTipoDeFicha(ficha, { numeroClases = 0, cambioTorno = false } = {}) {
+  const plan = listaDe(ficha?.tornoPorClase);
+  if (!plan.length) return null;
+  const total = Math.max(Math.round(Number(numeroClases || ficha?.numeroClases)) || plan.length, 1);
+  let torno = Array.from({ length: total }, (_, i) => plan[i] === true).filter(Boolean).length;
+  let sinTorno = total - torno;
+  // El cambio a torno pagado convierte una clase sin torno en una con torno
+  if (cambioTorno && sinTorno > 0) {
+    torno += 1;
+    sinTorno -= 1;
+  }
+  return { torno, sinTorno };
+}
+
+// Clases que le quedan al bono de cada tipo: { torno, sinTorno } o null si no reparte
+export function restantesPorTipo(bono) {
+  const tipos = bono?.clasesPorTipo;
+  if (!tipos || typeof tipos !== "object") return null;
+  const usadas = listaDe(bono.sesionesConsumidas).filter((s) => s && typeof s === "object");
+  const conTorno = usadas.filter((s) => s.torno === true).length;
+  return {
+    torno: Math.max(Number(tipos.torno || 0) - conTorno, 0),
+    sinTorno: Math.max(Number(tipos.sinTorno || 0) - (usadas.length - conTorno), 0),
+  };
+}
+
+// ¿Se puede reservar ya una clase de ese tipo? "" si sí, o el motivo
+export function motivoTipoNoDisponible(bono, torno) {
+  const quedan = restantesPorTipo(bono);
+  if (!quedan) return "";
+  if (torno && quedan.torno <= 0) return "Ya no te quedan clases con torno en este bono.";
+  if (!torno && quedan.sinTorno <= 0) return "Ya no te quedan clases sin torno en este bono.";
+  return "";
+}
+
+// «2 con torno y 2 sin torno», «4 con torno»…
+export function textoClasesPorTipo(tipos) {
+  if (!tipos) return "";
+  const partes = [];
+  if (tipos.torno) partes.push(`${tipos.torno} con torno`);
+  if (tipos.sinTorno) partes.push(`${tipos.sinTorno} sin torno`);
+  return partes.join(" y ") || "ninguna";
+}
