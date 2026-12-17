@@ -6,7 +6,13 @@ import BotonVolver from "./BotonVolver";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 
 import { fechaDMA, fechaHoraLegible, hoyMadrid } from "./utils/formatoFecha";
-import { bonoSinSesion, carpetaReservasBono, motivoFechaFueraDeBono } from "./utils/estadoBono";
+import {
+  bonoSinSesion,
+  carpetaReservasBono,
+  motivoFechaFueraDeBono,
+  restantesPorTipo,
+  textoClasesPorTipo,
+} from "./utils/estadoBono";
 import { esReservaValida } from "./utils/plazasOcupadas";
 import { preguntar } from "./utils/avisos";
 function obtenerEstadoVisibleBono(bono) {
@@ -146,6 +152,7 @@ useEffect(() => {
           ventaAdmin: bonoData.ventaAdmin || null,
           tipoTaller: bonoData.tipoTaller || "",
           subtipo: bonoData.subtipo || "",
+          clasesPorTipo: bonoData.clasesPorTipo || null,
           // Clases ya reservadas con el bono, por fecha
           sesiones: Object.entries(bonoData.sesionesConsumidas || {})
             .map(([clave, s]) => ({
@@ -154,6 +161,7 @@ useEffect(() => {
               turno: String(s?.turno || ""),
               reservaId: String(s?.reservaId || ""),
               primera: clave === "primeraSesion" || s?.primeraSesion === true,
+              ...(typeof s?.torno === "boolean" ? { torno: s.torno } : {}),
             }))
             .sort((a, b) => `${a.fecha} ${a.turno}`.localeCompare(`${b.fecha} ${b.turno}`)),
         });
@@ -621,6 +629,9 @@ useEffect(() => {
     }
   };
 
+  // Clases con y sin torno que le quedan (si el bono las reparte)
+  const quedanPorTipo = bono ? restantesPorTipo({ clasesPorTipo: bono.clasesPorTipo, sesionesConsumidas: bono.sesiones }) : null;
+
   return (
     <div
   style={{
@@ -797,6 +808,7 @@ useEffect(() => {
                 <div style={styles.cardUso}>
                   <span style={styles.label}>Restantes</span>
                   <span style={styles.valorGrande}>{bono.clasesRestantes}</span>
+                  {quedanPorTipo && <span style={styles.label}>{textoClasesPorTipo(quedanPorTipo)}</span>}
                 </div>
               </div>
 

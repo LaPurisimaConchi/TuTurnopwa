@@ -17,7 +17,14 @@ import AvisoDesplegable, { TEXTO_TURNO_SIN_TORNOS } from "./components/AvisoDesp
 import BotonConfirmarReserva from "./components/BotonConfirmarReserva";
 import { reservarConBono } from "./utils/canjeServidor";
 import { fechaDMA } from "./utils/formatoFecha";
-import { motivoFechaFueraDeBono, rangoFechasBono, sesionBonoRepetida } from "./utils/estadoBono";
+import {
+  motivoFechaFueraDeBono,
+  rangoFechasBono,
+  restantesPorTipo,
+  sesionBonoRepetida,
+  textoClasesPorTipo,
+} from "./utils/estadoBono";
+import SelectorTipoClaseBono from "./components/SelectorTipoClaseBono";
 
 function obtenerEstadoVisibleBono(bono) {
   if (!bono) return "—";
@@ -61,6 +68,8 @@ export default function UsarBono() {
 
   const [user, setUser] = useState(null);
   const [bono, setBono] = useState(null);
+  // Bono con clases con y sin torno: de cuál es la clase que se reserva (null = sin elegir)
+  const [tornoClase, setTornoClase] = useState(null);
   const [claseConfig, setClaseConfig] = useState(null);
   // Todos los bonos de la persona: para no repetir día y turno entre sesiones
   const [todosBonos, setTodosBonos] = useState({});
@@ -137,7 +146,11 @@ export default function UsarBono() {
 
   // Plazas libres del turno elegido
   const modalidad = bono?.modalidad || clase?.modalidad || "";
-  const esTorno = /torno/i.test(modalidad);
+  // Clases con y sin torno: la persona elige entre las que le quedan de cada tipo
+  const quedanPorTipo = restantesPorTipo(bono);
+  const eligeTipo = !!quedanPorTipo && quedanPorTipo.torno > 0 && quedanPorTipo.sinTorno > 0;
+  const tornoElegido = !quedanPorTipo ? null : eligeTipo ? tornoClase : quedanPorTipo.torno > 0;
+  const esTorno = quedanPorTipo ? tornoElegido === true : /torno/i.test(modalidad);
   // Un turno sin tornos libres también está completo para quien reserva con torno
   const completoAqui = (f, t) => completo(f, t, { conTorno: esTorno });
   // Turnos con plazas pero sin tornos libres: se marcan «Sin tornos» en vez de «Completo»
@@ -241,6 +254,7 @@ export default function UsarBono() {
         bonoId,
         fecha: fechaSesion,
         turno: String(turno).replaceAll(" a ", "-").trim(),
+        ...(typeof tornoElegido === "boolean" ? { torno: tornoElegido } : {}),
       });
 
       alert("Sesión reservada correctamente con tu bono.");
@@ -290,6 +304,7 @@ export default function UsarBono() {
               </p>
               <p>
                 <strong>Clases restantes:</strong> {Number(bono.clasesRestantes || 0)}
+                {quedanPorTipo && ` (${textoClasesPorTipo(quedanPorTipo)})`}
               </p>
               <p>
                 <strong>Caduca el:</strong> {fechaDMA(bono.fechaCaducidadBono) || "—"}
@@ -306,6 +321,9 @@ export default function UsarBono() {
                   <p className="text-sm text-red-600" role="alert">
                     No se ha podido comprobar la disponibilidad. Recarga la página e inténtalo de nuevo.
                   </p>
+                )}
+                {eligeTipo && (
+                  <SelectorTipoClaseBono quedan={quedanPorTipo} value={tornoClase} onChange={setTornoClase} />
                 )}
                 <SelectorDiaReserva
                   etiqueta="Selecciona la fecha de la sesión:"
@@ -396,6 +414,7 @@ export default function UsarBono() {
                 guardando={guardando}
                 texto="Confirmar sesión con bono"
                 deshabilitado={
+                  (eligeTipo && typeof tornoClase !== "boolean") ||
                   turnoSinTorno ||
                   turnoCerrado ||
                   !!errorContexto ||

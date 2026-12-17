@@ -35,6 +35,7 @@ import {
   GRUPO_BONOS,
   construirFicha,
   formularioConTorno,
+  tornoDeClaseFormulario,
   formularioDesdeClase,
   generarId,
   leerTurnos,
@@ -1750,50 +1751,88 @@ export default function AdminTallerForm() {
                       Se cambia en la pestaña Horario, junto a las horas de inicio.
                     </p>
                   </div>
-                  <div>
-                    <label htmlFor="bono-modalidad" className={label}>Modalidad</label>
-                    <input
-                      id="bono-modalidad"
-                      className={input}
-                      value={form.bono.modalidad}
-                      onChange={(e) => cambiarAnidado("bono", "modalidad", e.target.value)}
-                      placeholder="torno, modelado a mano…"
-                    />
+                  <div className="sm:col-span-2">
+                    <p className={label}>Clases con torno</p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Clases con torno">
+                      {[
+                        ["torno", "Con torno", "Todas las clases usan el torno."],
+                        ["sinTorno", "Sin torno", "Ninguna clase usa el torno."],
+                        ["mixto", "Con y sin torno", "Eliges qué clases lo usan."],
+                      ].map(([valor, titulo, ayuda]) => (
+                        <label
+                          key={valor}
+                          className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-sm ${
+                            form.bono.tipoTorno === valor ? "border-terracota bg-terracota-suave" : "border-linea"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="bono-tipo-torno"
+                            className="mt-1"
+                            checked={form.bono.tipoTorno === valor}
+                            onChange={() => cambiarAnidado("bono", "tipoTorno", valor)}
+                          />
+                          <span>
+                            <span className="block font-semibold text-tinta">{titulo}</span>
+                            <span className="block text-xs text-tinta-suave">{ayuda}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="text-xs text-tinta-suave mt-1">
+                      Las clases con torno cuentan en el límite de tornos. Los bonos ya comprados no cambian.
+                    </p>
                   </div>
-                  <div>
-                    <label htmlFor="bono-distribucion" className={label}>Distribución (opcional)</label>
-                    <input
-                      id="bono-distribucion"
-                      className={input}
-                      value={form.bono.distribucionClases}
-                      onChange={(e) => cambiarAnidado("bono", "distribucionClases", e.target.value)}
-                      placeholder="2 torno + 2 decoración"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="bono-extra" className={label}>
-                      Extra por cambiar una clase a torno (€, opcional)
-                    </label>
-                    <input
-                      id="bono-extra"
-                      type="number"
-                      min="0"
-                      step="0.5"
-                      className={input}
-                      value={form.bono.extraCambioTorno}
-                      onChange={(e) => cambiarAnidado("bono", "extraCambioTorno", e.target.value)}
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 text-sm self-end pb-2">
-                    <input
-                      type="checkbox"
-                      checked={form.bono.incluyeDecoracion}
-                      onChange={(e) => cambiarAnidado("bono", "incluyeDecoracion", e.target.checked)}
-                    />
-                    Incluye clases de decoración
-                  </label>
                 </div>
               )}
+
+              {esBono && form.bono.tipoTorno === "mixto" && (() => {
+                // Una fila por clase con «Usa el torno»: al reservar, el cliente elige con o sin
+                // torno entre las que le quedan de cada tipo (utils/estadoBono.js)
+                const n = Math.round(Number(form.bono.numeroClases));
+                const filas = n >= 1 && n <= 60 ? n : 0;
+                if (!filas) return null;
+                const plan = Array.from({ length: filas }, (_, i) => tornoDeClaseFormulario(form, i));
+                const conTorno = plan.filter(Boolean).length;
+                const cambiarTornoClase = (indice, valor) =>
+                  setForm((prev) => {
+                    const lista = Array.from({ length: filas }, (_, i) => tornoDeClaseFormulario(prev, i));
+                    lista[indice] = valor;
+                    return { ...prev, bono: { ...prev.bono, tornoPorClase: lista } };
+                  });
+                return (
+                  <div className="mt-6 space-y-2">
+                    <p className={label}>Qué clases usan el torno</p>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {plan.map((usa, i) => (
+                        <label
+                          key={i}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-linea px-3 py-2 text-sm"
+                        >
+                          <span className="font-semibold text-tinta">Clase {i + 1}</span>
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={usa}
+                              onChange={(e) => cambiarTornoClase(i, e.target.checked)}
+                              aria-label={`La clase ${i + 1} usa el torno`}
+                            />
+                            Torno
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="text-xs text-tinta-suave">
+                      {conTorno === 0
+                        ? "Ninguna clase usa el torno."
+                        : conTorno === filas
+                        ? "Todas las clases usan el torno."
+                        : `${conTorno} con torno y ${filas - conTorno} sin torno: al reservar cada clase, el cliente elige con o sin torno entre las que le queden.`}{" "}
+                      Solo las clases con torno cuentan en el límite de tornos.
+                    </p>
+                  </div>
+                );
+              })()}
             </section>
           )}
 

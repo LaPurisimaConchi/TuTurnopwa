@@ -29,7 +29,8 @@ import BotonConfirmarReserva from "./components/BotonConfirmarReserva";
 
 import { fechaDMA } from "./utils/formatoFecha";
 import { canjearTarjetaRegalo, mensajeErrorCanje } from "./utils/canjeServidor";
-import { diasCaducidadBono, fechaCaducidadBono } from "./utils/estadoBono";
+import { clasesPorTipoDeFicha, diasCaducidadBono, fechaCaducidadBono, textoClasesPorTipo } from "./utils/estadoBono";
+import SelectorTipoClaseBono from "./components/SelectorTipoClaseBono";
 import { euros } from "./utils/formatoPrecio";
 
 // Último día del bono según los días de validez de su ficha (31 por defecto)
@@ -65,7 +66,8 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
   const elegidoAntes = location.state?.bonoElegido;
   const [fechaInicio, setFechaInicio] = useState(elegidoAntes?.fechaInicio || "");
   const [turno, setTurno] = useState(elegidoAntes?.turno || "");
-  const [convertirTorno, setConvertirTorno] = useState(false);
+  // Bono con clases con y sin torno: de cuál es la primera clase (null = sin elegir)
+  const [tornoPrimera, setTornoPrimera] = useState(null);
   const [user, setUser] = useState(null);
   const [guardando, setGuardando] = useState(false);
   // La primera sesión se reserva con la compra: se cuentan las plazas del turno
@@ -85,10 +87,8 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
   const sinCuenta = !user || user.isAnonymous;
   const nombreClase = clase.nombre || "Bono mensual";
   const precioBase = Number(clase.precio || 0);
-  const permiteCambioTorno = clase.permiteCambioTorno === true;
-  const extraCambioTorno = Number(clase.extraCambioTorno ?? clase.ExtraCambioTorno ?? 0);
-  const extraTorno = permiteCambioTorno && convertirTorno ? extraCambioTorno : 0;
-  const precioTotal = precioBase + extraTorno;
+  // Ya no se vende el cambio de una clase a torno: el reparto lo decide la ficha
+  const precioTotal = precioBase;
 
   const numeroClases = Number(clase.numeroClases ?? clase.NumeroClases ?? 4);
   const duracionClase = clase.duracionClase || clase.duracion || "3 horas";
@@ -110,7 +110,17 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
   // cerrados se enseñan en azul pero no se pueden comprar
   const turnoCerrado = !!turno && turnosMinimo.includes(turno);
 
-  const esTorno = /torno/i.test(modalidad);
+  // Clases con y sin torno (si la ficha las reparte; el cambio a torno pasa una a torno)
+  const clasesPorTipo = clasesPorTipoDeFicha(clase, {
+    numeroClases,
+  });
+  const eligeTipo = !!clasesPorTipo && clasesPorTipo.torno > 0 && clasesPorTipo.sinTorno > 0;
+  const tornoElegido = !clasesPorTipo
+    ? null
+    : eligeTipo
+    ? tornoPrimera
+    : clasesPorTipo.torno > 0;
+  const esTorno = clasesPorTipo ? tornoElegido === true : /torno/i.test(modalidad);
   // Un turno sin tornos libres también está completo para quien reserva con torno
   const completoAqui = (f, t) => completo(f, t, { conTorno: esTorno });
   // Turnos con plazas pero sin tornos libres: se marcan «Sin tornos» en vez de «Completo»
@@ -235,7 +245,8 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
         fecha: fechaInicio,
         turno: turnoElegido,
         modalidad,
-        metodo: modalidad,
+        // Con clases con y sin torno, el método es el de esta clase
+        metodo: clasesPorTipo ? (esTorno ? "torno" : "sin torno") : modalidad,
         precio: 0,
         precioBase: 0,
         precioTotal: 0,
@@ -243,6 +254,7 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
         desdeBono: true,
         bonoId: orderId,
         primeraSesionBono: true,
+        incluyeTorno: esTorno,
         estado: "Pendiente",
         estadoPago: "pendiente",
         orderId,
@@ -288,9 +300,6 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
         modalidad,
         ...(distribucionClases ? { distribucionClases } : {}),
         ...(clase.incluyeDecoracion !== undefined ? { incluyeDecoracion } : {}),
-        ...(permiteCambioTorno
-          ? { incluyeCambioTorno: convertirTorno, extraCambioTorno: extraTorno }
-          : {}),
         precioBase,
         precioTotal,
         estadoPago: desdeTarjeta ? "pagado" : "pendiente",
@@ -305,7 +314,9 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
           taller: nombreClase,
           reservaId,
           timestamp,
+          torno: clasesPorTipo ? esTorno : null,
         }),
+        ...(clasesPorTipo ? { clasesPorTipo } : {}),
       };
 
       // Con tarjeta regalo el servidor confirma la primera sesión, crea el bono (con esa
@@ -413,9 +424,14 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
             </p>
             <p>
               Incluye {numeroClases} sesiones de {duracionClase}.{" "}
-              {distribucionClases && (
+              {distribucionClases && !clasesPorTipo && (
                 <>
                   <strong>Distribución:</strong> {distribucionClases}.{" "}
+                </>
+              )}
+              {clasesPorTipo && (
+                <>
+                  <strong>Clases:</strong> {textoClasesPorTipo(clasesPorTipo)}.{" "}
                 </>
               )}
               El bono dura {diasCaducidadBono(clase)} días desde tu primera sesión.
@@ -423,19 +439,13 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
             </p>
           </div>
 
-          {permiteCambioTorno && extraCambioTorno > 0 && (
-            <label className="flex items-start gap-3 text-sm text-tinta bg-crema border border-linea rounded-xl p-3">
-              <input
-                type="checkbox"
-                className="-mt-0.5 sm:mt-0"
-                checked={convertirTorno}
-                onChange={(e) => setConvertirTorno(e.target.checked)}
-              />
-              <span>
-                Convertir una de las clases de modelado en una de torno alfarero
-                (+{euros(extraCambioTorno)}).
-              </span>
-            </label>
+          {eligeTipo && (
+            <SelectorTipoClaseBono
+              etiqueta="¿Cómo quieres tu primera clase?"
+              quedan={clasesPorTipo}
+              value={tornoPrimera}
+              onChange={setTornoPrimera}
+            />
           )}
 
           <SelectorDiaReserva
@@ -520,7 +530,7 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
             <p>
               <strong>Clases incluidas:</strong> {numeroClases} sesiones de {duracionClase}
             </p>
-            {distribucionClases && (
+            {distribucionClases && !clasesPorTipo && (
               <p>
                 <strong>Distribución:</strong> {distribucionClases}
               </p>
@@ -553,6 +563,7 @@ function ReservaBonoInterna({ claseId, clase, incrustado = false }) {
             guardando={guardando}
             desdeTarjeta={desdeTarjeta}
             deshabilitado={
+              (eligeTipo && typeof tornoPrimera !== "boolean") ||
               turnoSinTorno ||
               turnoCerrado ||
               !!fechaBloqueada ||

@@ -7,6 +7,7 @@
 // (creadaEnMs) y una hora límite (reservadaHasta, mientras se paga), y después
 // cuenta la franja considerando solo las reservas que llegaron antes o a la vez.
 // Si no cabe, las borra y avisa. Dos personas a la vez nunca superan el aforo.
+import { clasesPorTipoDeFicha } from "../src/utils/estadoBono.js";
 import {
   aforoDeFranja,
   contarFranja,
@@ -363,6 +364,19 @@ export async function reservarConAforo(db, uid, claseId, items, { edicionId = ""
   const esPrimeraSesionBono = items.every((i) => i?.reserva?.desdeBono === true);
   if (!clase || !activa || (clase.tipoProducto === "bono") !== esPrimeraSesionBono) {
     return fallo(404, "Este taller no está disponible para reservar");
+  }
+
+  // Bono con clases con y sin torno: la primera tiene que ser de un tipo que tenga
+  // (con el cambio a torno, una sin torno puede pasar a con torno)
+  if (esPrimeraSesionBono) {
+    const tipos = clasesPorTipoDeFicha(clase);
+    const conTornoPrimera = items[0]?.torno === true;
+    const puedeTorno = tipos && (tipos.torno > 0 || (clase.permiteCambioTorno === true && tipos.sinTorno > 0));
+    if (tipos && (conTornoPrimera ? !puedeTorno : !tipos.sinTorno)) {
+      return fallo(409, conTornoPrimera ? "Este bono no tiene clases con torno." : "Este bono no tiene clases sin torno.", {
+        codigo: "tipo_clase",
+      });
+    }
   }
 
   const config = normalizarConfigEspacio(espacioSnap.exists() ? espacioSnap.val() : null);

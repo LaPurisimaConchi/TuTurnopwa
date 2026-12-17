@@ -178,6 +178,7 @@ export default async function handler(req, res) {
         bonoId: cuerpo.bonoId,
         fecha: cuerpo.fecha,
         turno: cuerpo.turno,
+        ...(typeof cuerpo.torno === "boolean" ? { torno: cuerpo.torno } : {}),
       });
       return res.status(status).json(resto);
     }

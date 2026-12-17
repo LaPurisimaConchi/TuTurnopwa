@@ -58,8 +58,9 @@ export function cancelarTarjetaRegalo({ tarjetaId, enviarCorreo, descuento }) {
 }
 
 // Reserva una clase de un bono del perfil y la descuenta
-export function reservarConBono({ bonoId, fecha, turno }) {
-  return llamar({ tipo: "usarBono", bonoId, fecha, turno });
+// (`torno`: con o sin torno, en un bono que tiene clases de los dos tipos)
+export function reservarConBono({ bonoId, fecha, turno, torno }) {
+  return llamar({ tipo: "usarBono", bonoId, fecha, turno, ...(typeof torno === "boolean" ? { torno } : {}) });
 }
 
 // Cancela (la clase vuelve al bono) o reprograma una sesión ya reservada con un bono
