@@ -15,6 +15,7 @@ import {
 } from "./utils/estadoBono";
 import { esReservaValida } from "./utils/plazasOcupadas";
 import { preguntar } from "./utils/avisos";
+import { nombreAdminActual } from "./utils/nombreAdmin";
 function obtenerEstadoVisibleBono(bono) {
   if (!bono) return "—";
 
@@ -434,8 +435,25 @@ useEffect(() => {
     }
   };
 
+  // Deja constancia en las notas internas del bono de quién y cuándo tocó las clases a mano
+  const anotarCambioClases = async (texto, fecha) => {
+    const nota = { texto, fecha, por: nombreAdminActual() };
+    try {
+      const notaRef = await push(ref(dbRealtime, `usuarios/${uid}/bonos/${bonoId}/notasInternas`), nota);
+      setNotasInternas((prev) => [{ id: notaRef.key, ...nota }, ...prev]);
+    } catch (error) {
+      console.error("No se pudo guardar la nota del cambio de clases:", error);
+      alert("El bono se ha actualizado, pero no se pudo guardar la nota interna.");
+    }
+  };
+
   const anadirClase = async () => {
     if (!uid || !bonoId) return;
+    const confirmar = await preguntar(
+      `¿Añadir una clase al bono? Pasará de ${Number(bono?.numeroClases || 0)} a ${Number(bono?.numeroClases || 0) + 1} clases incluidas ` +
+        `y le quedarán ${Number(bono?.clasesRestantes || 0) + 1}. Quedará una nota con tu nombre.`
+    );
+    if (!confirmar) return;
 
     try {
       setAnadiendoClase(true);
@@ -474,6 +492,10 @@ useEffect(() => {
       }
 
       const bonoActualizado = resultado.snapshot.val();
+      await anotarCambioClases(
+        `Clase añadida a mano: ${Number(bonoActualizado.numeroClases || 0)} incluidas, ${Number(bonoActualizado.clasesRestantes || 0)} restantes.`,
+        actualizadoEn
+      );
       setBono((actual) => ({
         ...actual,
         numeroClases: Number(bonoActualizado.numeroClases || 0),
@@ -492,6 +514,11 @@ useEffect(() => {
 
   const descontarClase = async () => {
     if (!uid || !bonoId) return;
+    const confirmar = await preguntar(
+      `¿Descontar una clase del bono? Contará como usada sin ninguna reserva: le quedarán ` +
+        `${Math.max(Number(bono?.clasesRestantes || 0) - 1, 0)}. Úsalo solo para clases hechas fuera de la web. Quedará una nota con tu nombre.`
+    );
+    if (!confirmar) return;
 
     try {
       setDescontandoClase(true);
@@ -538,6 +565,10 @@ useEffect(() => {
       }
 
       const bonoActualizado = resultado.snapshot.val();
+      await anotarCambioClases(
+        `Clase descontada a mano (sin reserva): ${Number(bonoActualizado.clasesConsumidas || 0)} usadas, ${Number(bonoActualizado.clasesRestantes || 0)} restantes.`,
+        actualizadoEn
+      );
       setBono((actual) => ({
         ...actual,
         clasesConsumidas: Number(bonoActualizado.clasesConsumidas || 0),
@@ -1068,6 +1099,7 @@ useEffect(() => {
                       <div style={styles.cardNotaHeader}>
                         <span style={styles.fechaNota}>
                           {formatearFechaNota(nota.fecha)}
+                          {nota.por ? ` · ${nota.por}` : ""}
                         </span>
 
                         <button
