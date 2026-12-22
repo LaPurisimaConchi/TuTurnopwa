@@ -9,6 +9,7 @@ import { fechaDMA, fechaHoraLegible, hoyMadrid } from "./utils/formatoFecha";
 import {
   bonoSinSesion,
   carpetaReservasBono,
+  clasesCambiadasAMano,
   motivoFechaFueraDeBono,
   restantesPorTipo,
   textoClasesPorTipo,
@@ -134,9 +135,19 @@ useEffect(() => {
           return;
         }
 
+        // Clases con las que se vendió, para saber cuántas se han añadido después
+        const pedidoSnap = await get(
+          ref(dbRealtime, `pedidosPendientes/${bonoData.orderId || bonoId}/numeroClases`)
+        ).catch((e) => {
+          console.error("No se pudo leer el pedido del bono:", e);
+          return null;
+        });
+
         setBono({
           bonoId,
           uid,
+          clasesVendidas: Number(pedidoSnap?.val() || 0),
+          clasesAnadidas: Number(bonoData.clasesAnadidas || 0),
           clase: bonoData.clase || "Bono",
           claseId: bonoData.claseId || "",
           fechaInicio: bonoData.fechaInicio || "",
@@ -481,6 +492,7 @@ useEffect(() => {
         return {
           ...datosBono,
           numeroClases: numeroClases + 1,
+          clasesAnadidas: (clasesCambiadasAMano(datosBono, bono?.clasesVendidas).anadidas || 0) + 1,
           clasesRestantes: clasesRestantes + 1,
           estadoBono: estabaCaducado ? datosBono.estadoBono : "activo",
           actualizadoEn,
@@ -499,6 +511,7 @@ useEffect(() => {
       setBono((actual) => ({
         ...actual,
         numeroClases: Number(bonoActualizado.numeroClases || 0),
+        clasesAnadidas: Number(bonoActualizado.clasesAnadidas || 0),
         clasesRestantes: Number(bonoActualizado.clasesRestantes || 0),
         estadoBono: bonoActualizado.estadoBono || "activo",
         actualizadoEn: bonoActualizado.actualizadoEn || actualizadoEn,
@@ -590,6 +603,12 @@ useEffect(() => {
     const porcentaje = (bono.clasesConsumidas / bono.numeroClases) * 100;
     return Math.min(100, Math.max(0, porcentaje));
   }, [bono]);
+
+  const cambiosAMano = useMemo(
+    () =>
+      clasesCambiadasAMano({ ...bono, sesionesConsumidas: bono?.sesiones }, bono?.clasesVendidas),
+    [bono]
+  );
 
   const renderEstado = () => {
     if (estadoVisible === "Caducado") {
@@ -899,6 +918,15 @@ useEffect(() => {
                       width: `${porcentajeUso}%`,
                     }}
                   />
+                </div>
+
+                <div style={styles.progresoCambios}>
+                  <span>
+                    Añadidas a mano: <strong>{cambiosAMano.anadidas ?? "sin datos"}</strong>
+                  </span>
+                  <span>
+                    Descontadas sin reserva: <strong>{cambiosAMano.descontadas}</strong>
+                  </span>
                 </div>
               </div>
             </div>
@@ -1323,6 +1351,14 @@ const styles = {
     borderRadius: 999,
     backgroundColor: "#f1e7c9",
     overflow: "hidden",
+  },
+  progresoCambios: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "4px 20px",
+    marginTop: 10,
+    color: "#3f3128",
+    fontSize: "0.9rem",
   },
   progresoBarraRelleno: {
     height: "100%",

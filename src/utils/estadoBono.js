@@ -72,6 +72,23 @@ export function bonoSinSesion(bono, claveSesion, actualizadoEn = new Date().toIS
   };
 }
 
+// Clases que el panel ha sumado o quitado a mano a un bono: { anadidas, descontadas }.
+// - descontadas: las usadas que no tienen una sesión apuntada en el bono.
+// - anadidas: el contador `clasesAnadidas` que guarda «Añadir una clase» o, en bonos tocados
+//   antes de que existiera, las incluidas de más respecto a las que se vendieron (el reparto
+//   `clasesPorTipo`, que esos botones no cambian, o `clasesVendidas`, las de su pedido).
+//   null si no hay con qué compararlo.
+export function clasesCambiadasAMano(bono, clasesVendidas = 0) {
+  const sesiones = Object.values(bono?.sesionesConsumidas || {}).filter((s) => s && typeof s === "object").length;
+  const tipos = bono?.clasesPorTipo;
+  const vendidas = Number(tipos?.torno || 0) + Number(tipos?.sinTorno || 0) || Number(clasesVendidas) || 0;
+  const guardadas = Number(bono?.clasesAnadidas);
+  let anadidas = null;
+  if (guardadas > 0) anadidas = guardadas;
+  else if (vendidas > 0) anadidas = Math.max(Number(bono?.numeroClases || 0) - vendidas, 0);
+  return { anadidas, descontadas: Math.max(Number(bono?.clasesConsumidas || 0) - sesiones, 0) };
+}
+
 // Días que dura un bono desde su primera clase si la ficha no dice otra cosa
 export const DIAS_CADUCIDAD_BONO = 31;
 
