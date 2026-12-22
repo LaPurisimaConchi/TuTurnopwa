@@ -30,6 +30,7 @@ const ConfirmacionPago = () => {
   const [cargando, setCargando] = useState(true);
   const [esTarjetaRegalo, setEsTarjetaRegalo] = useState(false);
   const [tarjeta, setTarjeta] = useState(null);
+  const [copiado, setCopiado] = useState(false);
   const [errorCarga, setErrorCarga] = useState("");
   const [esInvitado, setEsInvitado] = useState(false);
   const [orderIdReserva, setOrderIdReserva] = useState("");
@@ -179,7 +180,8 @@ const ConfirmacionPago = () => {
 
     try {
       await navigator.clipboard.writeText(tarjeta.codigo);
-      alert("Código copiado.");
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2000);
     } catch (error) {
       console.error("Error al copiar el código:", error);
       alert("No se pudo copiar el código.");
@@ -296,7 +298,14 @@ const ConfirmacionPago = () => {
                 <strong>Código para regalar:</strong>
               </p>
 
-              <div style={styles.codigoBox}>{tarjeta.codigo || "—"}</div>
+              <div style={{ ...styles.codigoBox, ...styles.codigoRegalo }}>
+                <span style={{ userSelect: "all", overflowWrap: "anywhere" }}>{tarjeta.codigo || "—"}</span>
+                {tarjeta.codigo ? (
+                  <button type="button" onClick={copiarCodigo} style={styles.botonCopiar}>
+                    {copiado ? "¡Copiado!" : "Copiar"}
+                  </button>
+                ) : null}
+              </div>
               <p style={{ ...styles.label, marginTop: 8, fontSize: "0.85rem" }}>
                 Es el que tiene que escribir la persona que recibe el regalo al canjearlo.
               </p>
@@ -318,32 +327,28 @@ const ConfirmacionPago = () => {
                   <strong>Mensaje:</strong> {tarjeta.mensajePersonalizado}
                 </p>
               ) : null}
+
+              {tarjeta.orderId || tarjeta.id ? (
+                <CodigoReserva
+                  tipo="pedido"
+                  orderId={String(tarjeta.orderId || tarjeta.id)}
+                  soloCodigo
+                  sinCorreo={!!location.state?.sinCorreo}
+                  className="mt-4 border-t border-[#eadfd2] pt-4"
+                />
+              ) : null}
             </div>
 
-            {tarjeta.orderId || tarjeta.id ? (
-              <CodigoReserva
-                tipo="pedido"
-                orderId={String(tarjeta.orderId || tarjeta.id)}
-                soloCodigo
-                sinCorreo={!!location.state?.sinCorreo}
-                className="my-4 text-left"
-              />
-            ) : null}
-
-            <div style={styles.botones}>
-              <button onClick={copiarCodigo} style={styles.botonPrincipal}>
-                Copiar código para regalar
-              </button>
-
-              {!esInvitado && (
+            {!esInvitado && (
+              <div style={styles.botones}>
                 <button
                   onClick={() => navigate("/perfil")}
                   style={styles.botonSecundario}
                 >
                   Ver mi perfil
                 </button>
-              )}
-            </div>
+              </div>
+            )}
             <div style={styles.descargaBox}>
   <p style={styles.descargaTexto}>
     Descarga una tarjeta para imprimir y escribir a mano el código.
@@ -497,6 +502,27 @@ const styles = {
     color: "#3f3128",
     textAlign: "center",
     letterSpacing: "1px",
+  },
+  codigoRegalo: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    padding: "14px 16px",
+    fontSize: "1.5rem",
+    letterSpacing: "2px",
+  },
+  botonCopiar: {
+    backgroundColor: "#f59e8f",
+    color: "white",
+    padding: "8px 16px",
+    border: "none",
+    borderRadius: "999px",
+    fontSize: "0.95rem",
+    fontWeight: "bold",
+    letterSpacing: "normal",
+    cursor: "pointer",
   },
   botones: {
     display: "flex",

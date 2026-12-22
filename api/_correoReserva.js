@@ -137,8 +137,11 @@ function contenidoPorTipo(tipo, datos) {
       asunto: `Tarjeta regalo confirmada: ${datos.clase || "Tarjeta regalo"}`,
       titulo: "¡Tarjeta regalo confirmada!",
       intro: "hemos recibido la compra de tu tarjeta regalo. Estos son los datos:",
+      // Va aparte y en grande: es el único código con el que se canjea
+      destacado: datos.codigo
+        ? { etiqueta: "Código de la tarjeta", valor: datos.codigo, ayuda: "Es el código que hay que usar para canjearla." }
+        : null,
       filas: [
-        ["Código de la tarjeta", datos.codigo],
         ["Regalo", [datos.clase, datos.subtipo].filter(Boolean).join(" · ")],
         ["Suplementos", partesSuplementos(datos.nombreSuplementos)],
         ["Plazas", String(plazas)],
@@ -146,10 +149,13 @@ function contenidoPorTipo(tipo, datos) {
         ["Para", datos.nombreDestinatario],
         ["Mensaje", datos.mensajePersonalizado],
         ["Importe", importe],
-        codigoReserva,
+        // Mismo nombre que en la pantalla de confirmación: solo identifica la compra
+        ["Referencia de tu compra", codigoReserva[1]],
       ],
       nota: `${datos.pdfs?.length ? "Descarga la tarjeta en PDF con los botones de abajo, imprímela y escribe a mano el código. " : ""}Quien reciba la tarjeta solo tiene que canjear el código de la tarjeta en «Gestionar reserva» (pestaña «Canjear tarjeta regalo») para reservar su plaza.`,
       enlace: { ruta: "/gestionar-reserva?tab=tarjeta", texto: "Canjear tarjeta regalo" },
+      // Sin horas: el plazo depende de lo que se canjee (taller o bono) y va en el correo de esa reserva
+      cambios: `No se realizan devoluciones de dinero. ${datos.fechaCaducidad ? "La tarjeta se puede canjear hasta la fecha de validez indicada arriba. " : ""}Una vez reservada la clase, se puede cambiar la fecha con la antelación que se indica en el correo de confirmación de la reserva, o ceder la plaza a otra persona sin coste.`,
     };
   }
 
@@ -212,7 +218,7 @@ async function codigoDeLaCompra({ tipo, reserva, orderId, uid }) {
 
 export function construirCorreo({ tipo = "reserva", datos, nombre }) {
   const horasAntelacion = Number.isFinite(Number(datos.horasAntelacion)) ? Number(datos.horasAntelacion) : 24;
-  const { asunto, titulo, intro, filas: todas, nota, enlace } = contenidoPorTipo(tipo, datos);
+  const { asunto, titulo, intro, filas: todas, nota, enlace, destacado, cambios } = contenidoPorTipo(tipo, datos);
   const filas = todas.filter(filaConValor);
 
   const saludo = nombre ? `Hola ${nombre.split(" ")[0]},` : "Hola,";
@@ -235,6 +241,17 @@ export function construirCorreo({ tipo = "reserva", datos, nombre }) {
     ? `<p style="text-align:center;margin:24px 0 0;"><a href="${escapar(base)}${destino.ruta}" style="display:inline-block;background:${COLOR_MARCA};color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:999px;font-size:15px;font-weight:bold;">${escapar(destino.texto)}</a></p>`
     : "";
 
+  const bloqueDestacado = destacado
+    ? `<div style="margin:0 0 20px;padding:16px;background:#fff7ed;border:2px dashed ${COLOR_MARCA};border-radius:12px;text-align:center;">
+          <div style="font-size:13px;color:#7a736a;">${escapar(destacado.etiqueta)}</div>
+          <div style="margin:6px 0;font-size:26px;line-height:1.3;font-weight:bold;letter-spacing:2px;word-break:break-word;color:${COLOR_MARCA};">${escapar(destacado.valor)}</div>
+          <div style="font-size:13px;color:#7a736a;">${escapar(destacado.ayuda)}</div>
+        </div>`
+    : "";
+  const cambiosHtml = cambios
+    ? escapar(cambios)
+    : `No se realizan devoluciones de dinero. Si no puedes venir, puedes reprogramar tu clase avisando con al menos <strong>${horasAntelacion} horas de antelación</strong> o ceder tu plaza a otra persona sin coste.`;
+
   const html = `<!doctype html>
 <html lang="es">
   <body style="margin:0;padding:24px;background:#fffef4;font-family:Arial,Helvetica,sans-serif;color:#2d2a26;">
@@ -243,6 +260,7 @@ export function construirCorreo({ tipo = "reserva", datos, nombre }) {
         ${logo}
         <h1 style="margin:0 0 12px;font-size:22px;text-align:center;color:${COLOR_MARCA};">${escapar(titulo)}</h1>
         <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">${escapar(saludo)} ${escapar(intro)}</p>
+        ${bloqueDestacado}
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:15px;border-top:1px solid #eee;">
           ${filas
             .map(
@@ -256,7 +274,7 @@ export function construirCorreo({ tipo = "reserva", datos, nombre }) {
         ${botonPerfil}
         <div style="margin-top:24px;padding:14px 16px;background:#fff7ed;border-radius:8px;font-size:13px;line-height:1.5;">
           <strong style="color:${COLOR_MARCA};">Cambios y cancelaciones</strong><br>
-          No se realizan devoluciones de dinero. Si no puedes venir, puedes reprogramar tu clase avisando con al menos <strong>${horasAntelacion} horas de antelación</strong> o ceder tu plaza a otra persona sin coste.
+          ${cambiosHtml}
         </div>
         <p style="margin:20px 0 0;font-size:12px;line-height:1.6;color:#7a736a;text-align:center;">
           La Purísima Conchi · C/ Israel, local 5, 14009 Córdoba<br>
@@ -272,11 +290,14 @@ export function construirCorreo({ tipo = "reserva", datos, nombre }) {
     "",
     `${saludo} ${intro}`,
     "",
+    ...(destacado ? [`${destacado.etiqueta}: ${destacado.valor}`, destacado.ayuda, ""] : []),
     ...filas.map(([etiqueta, valor]) => `${etiqueta}: ${celdaTexto(valor)}`),
     ...(nota ? ["", nota] : []),
     ...(datos.pdfs || []).map((pdf) => `\nDescargar PDF (${pdf.nombre}): ${pdf.url}`),
     "",
-    `Cambios y cancelaciones: no se realizan devoluciones. Puedes reprogramar avisando con al menos ${horasAntelacion} horas de antelación o ceder tu plaza sin coste.`,
+    cambios
+      ? `Cambios y cancelaciones: ${cambios}`
+      : `Cambios y cancelaciones: no se realizan devoluciones. Puedes reprogramar avisando con al menos ${horasAntelacion} horas de antelación o ceder tu plaza sin coste.`,
     "",
     "La Purísima Conchi · C/ Israel, local 5, 14009 Córdoba",
     `+34 644 67 16 64 · ${EMAIL_ESTUDIO}`,
