@@ -74,6 +74,15 @@ export async function buscarReservaIndividual(db, orderId) {
   return buscarReservaEnArbol(todas.val(), orderId);
 }
 
+// Pedido (o grupo) al que lleva un código: el panel busca así las compras cuyo código no
+// está en la propia compra (bonos y tarjetas regalo). Solo lee; null si no existe.
+export async function pedidoDeCodigo(db, codigo) {
+  if (!esCodigoValido(codigo)) return null;
+  const entrada = (await db.ref(`codigosReserva/${normalizarCodigo(codigo)}`).get()).val();
+  if (!entrada) return null;
+  return { orderId: String(entrada.orderId || ""), grupoId: String(entrada.grupoId || "") };
+}
+
 // Si el panel movió la reserva, el código sigue apuntando a la ruta antigua
 export async function actualizarRutaCodigo(db, codigo, ruta) {
   if (!codigo) return;

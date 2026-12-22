@@ -421,7 +421,8 @@ Todas protegidas con `<RutaAdmin>` (lista de emails en `src/RutaAdmin.jsx`).
 
 | Ruta | Componente | Función |
 |------|------------|---------|
-| `/admin-dashboard` | `AdminDashboard` | Hub admin, KPIs |
+| `/admin-dashboard` | `AdminDashboard` | Hub admin: clases de hoy y mañana, pendientes, últimas compras, próximos 7 días y dinero del mes |
+| `/admin-compras` | `AdminCompras` | Todas las compras pagadas, con buscador y filtros |
 | `/admin-reservas-nuevo` | `AdminReservasNuevo` | Listado de reservas |
 | `/admin-detalle-reserva` | `AdminDetalleReservaNuevo` | Detalle, cancelar, reprogramar |
 | `/admin-reservas-grupos` | `AdminReservasGrupos` | Grupos y pagos parciales |

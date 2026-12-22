@@ -429,6 +429,24 @@ const actualizarGrupo = async (r, campos, textoNota) => {
   );
 };
 
+// El cliente cambió la fecha por su cuenta (api/cambiar-fecha.js): al darla por revisada
+// deja de salir en «Pendientes de atender» del panel
+const marcarCambioRevisado = async (r) => {
+  try {
+    setGuardandoEstadoGrupo((prev) => ({ ...prev, [r.id]: true }));
+    await actualizarGrupo(
+      r,
+      { cambioClientePendienteRevision: null },
+      `Cambio de fecha del cliente revisado por ${nombreAdminActual()}.`
+    );
+  } catch (error) {
+    console.error("Error al marcar el cambio de fecha como revisado:", error);
+    alert("No se pudo marcar el cambio como revisado.");
+  } finally {
+    setGuardandoEstadoGrupo((prev) => ({ ...prev, [r.id]: false }));
+  }
+};
+
 const cancelarGrupoManual = async (r) => {
   const pagado = grupoPagado(r);
   const confirmar = await preguntar(
@@ -450,6 +468,7 @@ const cancelarGrupoManual = async (r) => {
         // Una reserva pagada sigue constando como pagada (no hay devolución)
         estadoPago: pagado ? r.estadoPago : "cancelado",
         cancelada: true,
+        cambioClientePendienteRevision: null,
         canceladaEn: new Date().toISOString(),
         canceladaPor: admin,
         motivoCancelacion: `Cancelada desde el panel por ${admin}`,
@@ -594,6 +613,8 @@ const guardarFechaGrupo = async (r, nuevaFecha, nuevoTurno, aviso = "") => {
         ultimaFechaAnterior: r.fecha || "",
         fechaReprogramada: nuevaFecha,
         reprogramada: true,
+        // La fecha la pone ahora el taller: ya no hay cambio del cliente que revisar
+        cambioClientePendienteRevision: null,
         reprogramadaEn: ahora.toLocaleString("es-ES"),
         reprogramadaPor: admin,
         actualizadoEn: ahora.toISOString(),
@@ -833,6 +854,22 @@ const guardarPlazoPago = async (r) => {
             <strong>Reserva cancelada</strong>
             {r.canceladaEn ? ` el ${new Date(r.canceladaEn).toLocaleString("es-ES")}` : ""}.{" "}
             {r.motivoCancelacion || ""}
+          </div>
+        )}
+
+        {r.cambioClientePendienteRevision === true && !cancelado && (
+          <div style={{ ...styles.aviso, ...styles.avisoAzul }}>
+            <strong>El cliente ha cambiado la fecha por su cuenta.</strong>
+            {r.fechaAnterior ? ` Antes: ${fechaDMA(r.fechaAnterior)}${r.turnoAnterior ? ` · ${r.turnoAnterior}` : ""}.` : ""}
+            <br />
+            <button
+              type="button"
+              onClick={() => marcarCambioRevisado(r)}
+              disabled={!!guardandoEstadoGrupo[r.id]}
+              style={styles.botonSecundario}
+            >
+              {guardandoEstadoGrupo[r.id] ? "Guardando..." : "Marcar como revisado"}
+            </button>
           </div>
         )}
 

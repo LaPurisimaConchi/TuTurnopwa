@@ -59,7 +59,7 @@ export const ordenDeReserva = (data = {}, clave = "") => {
 // por cada reserva vigente. En forEach, devolver algo verdadero corta el recorrido,
 // por eso los callbacks llevan llaves.
 export function recorrerOcupacion(reservas, reservasGrupos, alEncontrar, { desde = "", ahoraMs = Date.now() } = {}) {
-  const contar = (fecha, turno, id, data) => {
+  const contar = (carpeta, fecha, turno, id, data) => {
     if (!data || typeof data !== "object" || !reservaVigente(data, ahoraMs)) return;
 
     alEncontrar({
@@ -71,6 +71,7 @@ export function recorrerOcupacion(reservas, reservasGrupos, alEncontrar, { desde
       clave: id,
       orderId: data.orderId || "",
       claseId: String(data.claseId || ""),
+      carpeta,
       // Sesión de un taller de varias (sus turnos pueden durar distinto que los del horario)
       sesion: Number(data.sesionCurso) || 1,
     });
@@ -88,12 +89,12 @@ export function recorrerOcupacion(reservas, reservasGrupos, alEncontrar, { desde
             if (!valor || typeof valor !== "object") return;
 
             if (esReserva(valor)) {
-              contar(fecha, turnoSnap.key, hijo.key, valor);
+              contar(tallerSnap.key, fecha, turnoSnap.key, hijo.key, valor);
               return;
             }
 
             hijo.forEach((reservaSnap) => {
-              contar(fecha, turnoSnap.key, reservaSnap.key, reservaSnap.val());
+              contar(tallerSnap.key, fecha, turnoSnap.key, reservaSnap.key, reservaSnap.val());
             });
           });
         });
@@ -117,6 +118,7 @@ export function recorrerOcupacion(reservas, reservasGrupos, alEncontrar, { desde
         clave: grupoSnap.key,
         orderId: grupo.orderId || "",
         claseId: String(grupo.tallerId || ""),
+        grupo: true,
       });
     });
   }
