@@ -10,7 +10,7 @@ const REINTENTOS = 5;
 const ESPERA_MS = 3000;
 
 // soloCodigo: sin la explicación de cambiar la fecha (tarjetas regalo, que no tienen fecha);
-// se presenta como la referencia de la compra, para no confundirlo con el código del regalo.
+// se presenta como una línea más de los datos, sin botón de copiar, como la referencia de la compra, para no confundirlo con el código del regalo.
 // esBono: las clases de un bono se cambian desde el perfil, no con el código.
 // sinCorreo: no se ha enviado la confirmación (venta del panel).
 // paraCliente: lo ha vendido un administrador a otra persona (el texto no habla de «tu»);
@@ -57,6 +57,20 @@ export default function CodigoReserva({
 
   if (!codigo) return null;
 
+  if (soloCodigo) {
+    return (
+      <div className={className}>
+        <p className="text-[0.95rem] leading-normal text-tinta">
+          <strong>Referencia de tu compra:</strong> <span className="select-all">{codigo}</span>
+        </p>
+        <p className="mt-1 text-[0.85rem] leading-normal text-tinta-suave">
+          No es el código del regalo: guárdala por si necesitas contactar con nosotros sobre esta
+          compra{sinCorreo ? "" : " (también te la hemos enviado por correo)"}.
+        </p>
+      </div>
+    );
+  }
+
   const copiar = async () => {
     try {
       await navigator.clipboard.writeText(codigo);
@@ -70,7 +84,7 @@ export default function CodigoReserva({
   return (
     <div className={`bg-mostaza-suave border border-mostaza rounded-xl p-4 text-sm text-tinta ${className}`}>
       <p className="font-semibold text-base text-tinta mb-1">
-        {soloCodigo ? "Referencia de tu compra" : paraCliente ? "Código de la reserva" : "Tu código de reserva"}
+        {paraCliente ? "Código de la reserva" : "Tu código de reserva"}
       </p>
       <div className="flex items-center gap-3 flex-wrap">
         <span className="font-mono text-2xl tracking-widest font-bold text-tinta select-all">{codigo}</span>
@@ -82,13 +96,7 @@ export default function CodigoReserva({
           {copiado ? "¡Copiado!" : "Copiar"}
         </button>
       </div>
-      {soloCodigo ? (
-        <p className="mt-2">
-          No es el código del regalo. Es la referencia
-          {sinCorreo ? "" : " que te hemos enviado por correo"}: guárdala por si necesitas
-          contactar con nosotros sobre esta compra.
-        </p>
-      ) : paraCliente ? (
+      {paraCliente ? (
         <p className="mt-2">
           {esBono
             ? "Las clases del bono se reservan, se cambian y se cancelan desde su perfil, en «Bonos»."
