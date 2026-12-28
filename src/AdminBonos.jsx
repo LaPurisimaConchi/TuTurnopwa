@@ -6,6 +6,9 @@ import BotonVolver from "./BotonVolver";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 
 import { fechaDMA } from "./utils/formatoFecha";
+import { coincideBusqueda, formatearCodigoReserva } from "./utils/buscarAdmin";
+import useCodigosDePedidos from "./utils/useCodigosDePedidos";
+
 function obtenerEstadoVisibleBono(bono) {
   if (!bono) return "—";
 
@@ -101,7 +104,8 @@ telefonoUsuario:
                 precioTotal: Number(bono.precioTotal || bono.precioBase || 0),
                 creadoEn: bono.creadoEn || "",
                 actualizadoEn: bono.actualizadoEn || "",
-                orderId: bono.orderId || bonoId,
+                orderId: String(bono.orderId || bonoId),
+                codigoTarjeta: bono.codigoTarjeta || "",
                 ventaAdmin: bono.ventaAdmin || null,
                 totalNotas,
                 tieneNotas: totalNotas > 0,
@@ -128,25 +132,26 @@ telefonoUsuario:
     cargarBonos();
   }, []);
 
+  // El código de reserva (referencia de la compra) no está en el bono
+  const pedidos = useMemo(() => bonos.map((b) => b.orderId), [bonos]);
+  const { codigos } = useCodigosDePedidos(pedidos);
+
   const bonosFiltrados = useMemo(() => {
     return bonos.filter((bono) => {
       const estadoVisible = obtenerEstadoVisibleBono(bono);
-      const texto = filtroTexto.trim().toLowerCase();
 
       const cumpleEstado = !filtroEstado || estadoVisible === filtroEstado;
       const cumplePago = !filtroPago || bono.estadoPago === filtroPago;
 
-      const cumpleTexto =
-        !texto ||
-        bono.clase.toLowerCase().includes(texto) ||
-        bono.uid.toLowerCase().includes(texto) ||
-        bono.nombreUsuario.toLowerCase().includes(texto) ||
-        bono.emailUsuario.toLowerCase().includes(texto) ||
-        bono.orderId.toLowerCase().includes(texto);
+      const cumpleTexto = coincideBusqueda(filtroTexto, {
+        textos: [bono.clase, bono.nombreUsuario, bono.emailUsuario, bono.uid, bono.orderId],
+        codigos: [codigos[bono.orderId], bono.codigoTarjeta],
+        telefonos: [bono.telefonoUsuario],
+      });
 
       return cumpleEstado && cumplePago && cumpleTexto;
     });
-  }, [bonos, filtroEstado, filtroPago, filtroTexto]);
+  }, [bonos, codigos, filtroEstado, filtroPago, filtroTexto]);
 
   const limpiarFiltros = () => {
     setFiltroEstado("");
@@ -167,6 +172,16 @@ telefonoUsuario:
 
     return <span style={styles.badgeActivo}>Activo</span>;
   };
+
+  // Los que no tienen código (o si no se han podido cargar) enseñan el pedido
+  const renderCodigo = (bono) => (
+    <span style={styles.codigoLinea}>
+      {codigos[bono.orderId] ? "Código " : "Pedido "}
+      <span style={styles.codigo}>
+        {codigos[bono.orderId] ? formatearCodigoReserva(codigos[bono.orderId]) : bono.orderId}
+      </span>
+    </span>
+  );
 
   const renderNotasBadge = (bono) => {
     if (!bono.tieneNotas) {
@@ -211,10 +226,11 @@ telefonoUsuario:
             <div style={styles.campo}>
               <label style={styles.label}>Buscar</label>
               <input
-                type="text"
+                type="search"
+                aria-label="Buscar bonos"
                 value={filtroTexto}
                 onChange={(e) => setFiltroTexto(e.target.value)}
-                placeholder="Clase, usuario, email, orderId..."
+                placeholder="Código, nombre, correo, teléfono…"
                 style={styles.input}
               />
             </div>
@@ -283,6 +299,7 @@ telefonoUsuario:
 
                 <div style={styles.cardBloque}>
                   <p style={styles.cardTitulo}>{bono.clase}</p>
+                  {renderCodigo(bono)}
 
                   <div style={styles.badgesFila}>
                     {renderNotasBadge(bono)}
@@ -355,7 +372,10 @@ telefonoUsuario:
                     onClick={() => irADetalleBono(bono)}
                   >
                     <td style={styles.tdInicio}>{fechaDMA(bono.fechaInicio) || "—"}</td>
-                    <td style={styles.tdClase}>{bono.clase}</td>
+                    <td style={styles.tdClase}>
+                      {bono.clase}
+                      {renderCodigo(bono)}
+                    </td>
                    <td style={styles.tdUsuario}>
   <strong>
     {bono.nombreUsuario || bono.emailUsuario || bono.uid}
@@ -583,6 +603,8 @@ btnWhatsAppMini: {
     verticalAlign: "middle",
     wordBreak: "break-word",
   },
+  codigoLinea: { display: "block", marginTop: 2, color: "#7a6858", fontSize: "0.82rem" },
+  codigo: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", color: "#3f3128", overflowWrap: "anywhere" },
   tdClase: {
     padding: "12px 10px",
     borderBottom: "1px solid #f6efe6",
