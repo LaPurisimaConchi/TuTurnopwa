@@ -75,10 +75,9 @@ export function reprogramarSesionBono({ bonoId, reservaId, fecha, turno }) {
   return llamar({ tipo: "gestionarSesionBono", accion: "reprogramar", bonoId, reservaId, fecha, turno });
 }
 
-// Solo admins: { orderId, grupoId } al que lleva un código de reserva o la «referencia de tu
-// compra», o null si no existe
-export async function buscarCompraPorCodigo(codigo) {
-  return (await llamar({ tipo: "buscarCompra", codigo })).compra;
+// Solo admins: { orderId: codigo } de los pedidos que tienen código de reserva
+export async function codigosDePedidos(pedidos) {
+  return (await llamar({ tipo: "codigosDePedidos", pedidos })).codigos;
 }
 
 // Mensaje para enseñar si el canje falla

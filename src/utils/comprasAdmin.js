@@ -17,29 +17,6 @@ const primero = (...valores) => String(valores.find((v) => String(v || "").trim(
 const estaCancelada = (r) =>
   r?.cancelada === true || String(r?.estado || r?.estadoBono || "").toLowerCase().startsWith("cancelad");
 
-// Los códigos se comparan sin guiones, espacios ni mayúsculas: «k7m3 9qxp» → «K7M39QXP»
-const limpiarCodigo = (valor) => String(valor || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-
-// ¿Lo buscado es (parte de) un código de la compra? Desde 4 caracteres, para que una
-// palabra corta no coincida por casualidad
-export function coincideCodigo(compra, texto) {
-  const buscado = limpiarCodigo(texto);
-  return buscado.length >= 4 && compra.codigos.some((codigo) => codigo.includes(buscado));
-}
-
-// Código corto completo (K7M3-9QXP, api/_codigosReserva.js) o "". El de los bonos y las tarjetas
-// regalo («referencia de tu compra») no está en la compra: se pregunta al servidor.
-export function codigoCorto(texto) {
-  const codigo = limpiarCodigo(texto);
-  return /^[A-HJ-NP-Z2-9]{8}$/.test(codigo) ? codigo : "";
-}
-
-// ¿Es la compra a la que lleva el código? `destino`: { orderId, grupoId } del servidor
-export const esCompraDe = (compra, destino) =>
-  Boolean(destino) &&
-  ((Boolean(destino.orderId) && compra.pedido === destino.orderId) ||
-    (Boolean(destino.grupoId) && compra.grupoId === destino.grupoId));
-
 // Detalle de cada compra en el panel
 function rutaDeCompra({ tipo, id, venta, uid, grupoId, fecha }) {
   const de = encodeURIComponent;
@@ -126,9 +103,8 @@ export function listaDeCompras({ reservasSnap, reservasGruposSnap, clasesSnap, u
           usuario.telefono
         ),
         pedido: String(contacto.orderId || (tipo === "tarjetas" ? v.id : "") || ""),
-        grupoId: String(v.grupoId || ""),
-        // El de reserva (K7M3-9QXP) y, en una tarjeta regalo, el de canje (REGALO-…)
-        codigos: [contacto.codigoReserva, tipo === "tarjetas" ? venta.codigo : ""].map(limpiarCodigo).filter(Boolean),
+        // El de reserva (K7M3-9QXP; bonos y tarjetas: useCodigosDePedidos) y el de canje (REGALO-…)
+        codigos: [contacto.codigoReserva, tipo === "tarjetas" ? venta.codigo : ""].filter(Boolean),
         ventaAdmin: venta.ventaAdmin || null,
         cancelada: estaCancelada(contacto),
         ruta: rutaDeCompra(v),

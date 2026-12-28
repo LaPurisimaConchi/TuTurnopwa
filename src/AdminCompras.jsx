@@ -8,19 +8,13 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { dbRealtime } from "./firebase";
 import BotonVolver from "./BotonVolver";
 import ListaComprasAdmin from "./components/ListaComprasAdmin";
-import { codigoCorto, coincideCodigo, esCompraDe, listaDeCompras, TIPOS_COMPRA } from "./utils/comprasAdmin";
-import { buscarCompraPorCodigo } from "./utils/canjeServidor";
+import { listaDeCompras, TIPOS_COMPRA } from "./utils/comprasAdmin";
+import { coincideBusqueda } from "./utils/buscarAdmin";
+import useCodigosDePedidos from "./utils/useCodigosDePedidos";
 import { euros } from "./utils/formatoPrecio";
 import "./AdminDashboard.css";
 
 const POR_PAGINA = 50;
-
-const normalizar = (texto) =>
-  String(texto || "")
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
 
 const enTexto = (fechaISO, opciones) =>
   new Date(`${fechaISO}T12:00:00Z`).toLocaleDateString("es-ES", { timeZone: "UTC", ...opciones });
@@ -35,8 +29,6 @@ export default function AdminCompras() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(false);
   const [busqueda, setBusqueda] = useState("");
-  // Respuesta del servidor para un código que no está en ninguna compra cargada
-  const [consulta, setConsulta] = useState({ codigo: "", destino: null, fallo: false });
   const [visibles, setVisibles] = useState(POR_PAGINA);
   const [esMovil, setEsMovil] = useState(() => window.innerWidth <= 768);
 
@@ -66,29 +58,12 @@ export default function AdminCompras() {
     cargar();
   }, [cargar]);
 
-  const codigo = codigoCorto(busqueda);
-  const preguntar = Boolean(codigo) && compras.length > 0 && !compras.some((c) => coincideCodigo(c, codigo));
-  const consultado = preguntar && consulta.codigo === codigo;
-
-  useEffect(() => {
-    if (!preguntar) return undefined;
-    let vigente = true;
-    const espera = setTimeout(async () => {
-      try {
-        const destino = await buscarCompraPorCodigo(codigo);
-        if (vigente) setConsulta({ codigo, destino, fallo: false });
-      } catch (err) {
-        console.error("Error al buscar el código de compra:", err);
-        if (vigente) setConsulta({ codigo, destino: null, fallo: true });
-      }
-    }, 300);
-    return () => {
-      vigente = false;
-      clearTimeout(espera);
-    };
-  }, [preguntar, codigo]);
-
-  const destino = consultado ? consulta.destino : null;
+  // Las reservas ya traen su código; los bonos y las tarjetas regalo, no
+  const pedidosSinCodigo = useMemo(
+    () => compras.filter((c) => c.tipo === "bonos" || c.tipo === "tarjetas").map((c) => c.pedido),
+    [compras]
+  );
+  const { codigos, fallo: codigosFallidos } = useCodigosDePedidos(pedidosSinCodigo);
 
   const filtrar = (campo, valor) => {
     const nuevos = new URLSearchParams(parametros);
@@ -104,19 +79,17 @@ export default function AdminCompras() {
   );
 
   const filtradas = useMemo(() => {
-    const buscado = normalizar(busqueda);
-    const telefono = buscado.replace(/[\s-]/g, "");
     return compras.filter(
       (c) =>
         (!tipo || c.tipo === tipo) &&
         (!mes || c.dia.startsWith(mes)) &&
-        (!buscado ||
-          [c.nombre, c.email, c.producto, c.pedido].some((campo) => normalizar(campo).includes(buscado)) ||
-          coincideCodigo(c, busqueda) ||
-          esCompraDe(c, destino) ||
-          (/^\+?\d{3,}$/.test(telefono) && c.telefono.replace(/\D/g, "").includes(telefono.replace("+", ""))))
+        coincideBusqueda(busqueda, {
+          textos: [c.nombre, c.email, c.producto, c.pedido],
+          codigos: [...c.codigos, codigos[c.pedido]],
+          telefonos: [c.telefono],
+        })
     );
-  }, [compras, tipo, mes, busqueda, destino]);
+  }, [compras, tipo, mes, busqueda, codigos]);
 
   const total = filtradas.reduce((suma, c) => suma + c.importe, 0);
 
@@ -193,10 +166,8 @@ export default function AdminCompras() {
               <p className="pa-vacio">
                 {!compras.length
                   ? "Todavía no hay compras."
-                  : preguntar && !consultado
-                  ? "Buscando la referencia…"
-                  : consultado && consulta.fallo
-                  ? "No se pudo comprobar la referencia. Vuelve a intentarlo o busca por nombre o correo."
+                  : codigosFallidos
+                  ? "Ninguna compra coincide. No se han podido cargar las referencias de bonos y tarjetas regalo: prueba por nombre o correo."
                   : "Ninguna compra coincide con la búsqueda."}
               </p>
             )}

@@ -7,7 +7,7 @@
 //      { tipo: "grupo", grupoId }  |  { tipo: "pedido", orderId }
 //      { tipo: "cancelacion", ruta, enviarCorreo, permitirReprogramar? }
 //      { tipo: "cancelarTarjeta", tarjetaId, enviarCorreo, descuento? }  (solo admins)
-//      { tipo: "buscarCompra", codigo }  (solo admins: a qué pedido o grupo lleva un código)
+//      { tipo: "codigosDePedidos", pedidos: [orderId] }  (solo admins)
 //      { tipo: "reservar", claseId, items: [{ fecha, turno, metodo, plazas, reserva }], edicionId? }
 //      { tipo: "tarjeta", codigo }  |  { tipo: "canjear", codigo, orderId, bono? }
 //      { tipo: "restablecerContrasena", email }  (sin sesión: correo de «has olvidado tu contraseña»)
@@ -35,8 +35,8 @@ import {
   asegurarCodigo,
   buscarGrupoPorOrderId,
   buscarReservaIndividual,
+  codigosDePedidos,
   formatearCodigo,
-  pedidoDeCodigo,
 } from "./_codigosReserva.js";
 import { esReservaValida } from "../src/utils/plazasOcupadas.js";
 import { reservarConAforo } from "./_reservarServidor.js";
@@ -146,12 +146,12 @@ export default async function handler(req, res) {
       return res.status(status).json(resto);
     }
 
-    // Solo el panel (/admin-compras): a qué compra corresponde el código que da un cliente
-    if (cuerpo.tipo === "buscarCompra") {
+    // Solo el panel: códigos de los bonos y tarjetas regalo de una lista
+    if (cuerpo.tipo === "codigosDePedidos") {
       if (!esTokenAdministrador(decodificado)) {
         return res.status(403).json({ ok: false, error: "Solo los administradores" });
       }
-      return res.status(200).json({ ok: true, compra: await pedidoDeCodigo(adminDb, cuerpo.codigo) });
+      return res.status(200).json({ ok: true, codigos: await codigosDePedidos(adminDb, cuerpo.pedidos) });
     }
 
     // Correo de confirmación del email de la cuenta (registro y reenvío desde el login):
