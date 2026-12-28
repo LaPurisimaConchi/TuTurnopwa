@@ -1,6 +1,6 @@
 // src/utils/ingresosMes.js
 // Dinero cobrado este mes para el resumen del panel, comparado con los mismos días del mes
-// anterior, y lo cobrado que aún está por dar (tarjetas sin canjear, clases de bono). Sin SDK.
+// anterior. Sin SDK.
 //
 // Cada venta cuenta una vez, el día que se cobró:
 // - Una tarjeta regalo cuenta al venderse: lo que se canjea con ella (`desdeTarjeta`, bonos
@@ -11,8 +11,6 @@
 //   taller). Solo resta el descuento apuntado al cancelar una tarjeta.
 import { importeIngresado, ingresoDeTarjeta } from "./ventaAdmin.js";
 import { hoyMadrid } from "./formatoFecha.js";
-import { obtenerEstadoVisibleBono } from "./estadoBono.js";
-import { situacionDe } from "./estadoTarjetaRegalo.js";
 
 export const TIPOS_INGRESO = ["talleres", "grupos", "bonos", "tarjetas"];
 
@@ -147,8 +145,6 @@ export function todasLasTarjetas(raiz, usuarios) {
   return tarjetas;
 }
 
-const sumaVacia = () => ({ total: 0, ...Object.fromEntries(TIPOS_INGRESO.map((t) => [t, 0])) });
-
 export function calcularIngresosMes({ reservas, grupos, usuarios, tarjetas: raiz, hoy }) {
   const [anio, mes] = hoy.split("-").map(Number);
   const esteMes = hoy.slice(0, 7);
@@ -158,8 +154,8 @@ export function calcularIngresosMes({ reservas, grupos, usuarios, tarjetas: raiz
   const hastaAnterior = `${mesAnterior}-${String(hastaDia).padStart(2, "0")}`;
 
   const tarjetas = todasLasTarjetas(raiz, usuarios);
-  const actual = sumaVacia();
-  const anterior = sumaVacia();
+  const actual = { total: 0, ...Object.fromEntries(TIPOS_INGRESO.map((t) => [t, 0])) };
+  let totalAnterior = 0;
   // Ventas sin ninguna fecha de cobro que podrían ser de estos dos meses
   let sinFecha = 0;
 
@@ -169,47 +165,13 @@ export function calcularIngresosMes({ reservas, grupos, usuarios, tarjetas: raiz
       if (!fecha || fecha >= `${mesAnterior}-01`) sinFecha += 1;
       return;
     }
-    const suma =
-      dia.startsWith(esteMes) && dia <= hoy
-        ? actual
-        : dia.startsWith(mesAnterior) && dia <= hastaAnterior
-        ? anterior
-        : null;
-    if (!suma) return;
-    suma[tipo] += importe;
-    suma.total += importe;
+    if (dia.startsWith(esteMes) && dia <= hoy) {
+      actual[tipo] += importe;
+      actual.total += importe;
+    } else if (dia.startsWith(mesAnterior) && dia <= hastaAnterior) {
+      totalAnterior += importe;
+    }
   });
 
-  const sinCanjear = Object.values(tarjetas).filter(
-    (t) =>
-      t &&
-      typeof t === "object" &&
-      !t.canjeado &&
-      !t.usado &&
-      situacionDe({ ...t, estado: t.estadoCanje || "pendiente" }, hoy) === "disponible"
-  );
-
-  let clasesBono = 0;
-  let bonosActivos = 0;
-  Object.values(usuarios).forEach((usuario) => {
-    Object.values(usuario?.bonos || {}).forEach((bono) => {
-      if (!pagado(bono) || minusculas(bono.estadoBono) === "cancelado") return;
-      if (obtenerEstadoVisibleBono(bono) !== "Activo") return;
-      bonosActivos += 1;
-      clasesBono += Number(bono.clasesRestantes) || 0;
-    });
-  });
-
-  return {
-    actual,
-    anterior,
-    hastaAnterior,
-    sinFecha,
-    porDar: {
-      tarjetas: sinCanjear.length,
-      importeTarjetas: sinCanjear.reduce((suma, t) => suma + ingresoDeTarjeta(t), 0),
-      clasesBono,
-      bonosActivos,
-    },
-  };
+  return { actual, totalAnterior, hastaAnterior, sinFecha };
 }

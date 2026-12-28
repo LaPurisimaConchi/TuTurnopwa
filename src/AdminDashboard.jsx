@@ -168,18 +168,18 @@ const FILAS_INGRESOS = [
   { tipo: "tarjetas", etiqueta: "Tarjetas regalo" },
 ];
 
+// Lo cobrado este mes, comparado con los mismos días del anterior, y de qué viene
 const DineroDelMes = ({ ingresos, hoy }) => {
-  const { actual, anterior, hastaAnterior, porDar, sinFecha } = ingresos;
+  const { actual, totalAnterior, hastaAnterior, sinFecha } = ingresos;
   const nombreMes = (fecha) =>
     new Date(`${fecha}T12:00:00Z`).toLocaleDateString("es-ES", { timeZone: "UTC", month: "long" });
-  const mes = nombreMes(hoy);
-  const mesAnterior = nombreMes(hastaAnterior);
-  const cambio = anterior.total > 0 ? Math.round((actual.total / anterior.total - 1) * 100) : null;
+  const cambio = totalAnterior > 0 ? Math.round((actual.total / totalAnterior - 1) * 100) : null;
+  const filas = FILAS_INGRESOS.filter(({ tipo }) => actual[tipo] > 0);
 
   return (
     <section className="pa-panel" aria-labelledby="pa-dinero">
       <h2 id="pa-dinero" className="pa-panel-titulo">
-        Dinero de {mes}
+        Cobrado en {nombreMes(hoy)}
       </h2>
 
       <p className="pa-dinero-total">
@@ -187,52 +187,27 @@ const DineroDelMes = ({ ingresos, hoy }) => {
         {cambio !== null && (
           <span>
             {cambio === 0 ? "Igual" : `${Math.abs(cambio)} % ${cambio > 0 ? "más" : "menos"}`} que en{" "}
-            {mesAnterior} a estas alturas
+            {nombreMes(hastaAnterior)} a estas alturas
           </span>
         )}
       </p>
 
-      <table className="pa-tabla">
-        <thead>
-          <tr>
-            <th scope="col">Cobrado</th>
-            <th scope="col">Del 1 al {Number(hoy.slice(8))} de {mes}</th>
-            <th scope="col">Del 1 al {Number(hastaAnterior.slice(8))} de {mesAnterior}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {FILAS_INGRESOS.map(({ tipo, etiqueta }) => (
-            <tr key={tipo}>
-              <th scope="row">{etiqueta}</th>
-              <td>{formatearEuros(actual[tipo])}</td>
-              <td>{formatearEuros(anterior[tipo])}</td>
-            </tr>
+      {filas.length > 0 && (
+        <dl className="pa-dinero-tipos">
+          {filas.map(({ tipo, etiqueta }) => (
+            <div key={tipo}>
+              <dt>{etiqueta}</dt>
+              <dd>{formatearEuros(actual[tipo])}</dd>
+            </div>
           ))}
-        </tbody>
-      </table>
+        </dl>
+      )}
 
-      <p className="pa-nota">
-        Cada venta cuenta el día que se cobró, aunque luego se haya cancelado sin devolución. Una tarjeta regalo
-        cuenta al venderse, no al canjearse.
-        {sinFecha > 0 &&
-          ` No se ${sinFecha === 1 ? "incluye 1 venta" : `incluyen ${sinFecha} ventas`} sin fecha de cobro.`}
-      </p>
-
-      <h3 className="pa-aviso-titulo pa-por-dar">Cobrado y por dar</h3>
-      <ul className="pa-lista">
-        <li>
-          <Link to="/admin-tarjetas-regalo" className="pa-pendiente">
-            <span>{plural(porDar.tarjetas, "tarjeta regalo", "tarjetas regalo")} sin canjear</span>
-            <span>{formatearEuros(porDar.importeTarjetas)}</span>
-          </Link>
-        </li>
-        <li>
-          <Link to="/admin-bonos" className="pa-pendiente">
-            <span>{plural(porDar.clasesBono, "clase de bono", "clases de bono")} sin usar</span>
-            <span>en {plural(porDar.bonosActivos, "bono activo", "bonos activos")}</span>
-          </Link>
-        </li>
-      </ul>
+      {sinFecha > 0 && (
+        <p className="pa-nota">
+          No se {sinFecha === 1 ? "incluye 1 venta" : `incluyen ${sinFecha} ventas`} sin fecha de cobro.
+        </p>
+      )}
     </section>
   );
 };
