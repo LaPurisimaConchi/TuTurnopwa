@@ -36,7 +36,7 @@ function obtenerEstadoVisibleBono(bono) {
   return "Activo";
 }
 
-const AdminBonosNuevo = () => {
+const AdminBonos = () => {
   const navigate = useNavigate();
 
   const [bonos, setBonos] = useState([]);
@@ -733,4 +733,4 @@ btnWhatsAppMini: {
   },
 };
 
-export default AdminBonosNuevo;
+export default AdminBonos;

@@ -1,5 +1,5 @@
 // src/components/ListaReservasAdmin.jsx
-// Lista de reservas de /admin-reservas-nuevo: agrupadas por día (de hoy en adelante y,
+// Lista de reservas de /admin-reservas: agrupadas por día (de hoy en adelante y,
 // si se piden, las pasadas debajo), una fila compacta por reserva con su estado, el precio
 // y las plazas a la derecha, y los suplementos como etiquetas. En móvil la fila se apila.
 import React from "react";
@@ -213,7 +213,7 @@ function BloqueDias({ grupos, estadoDe, esMovil, onAbrir, sinEtiquetaGrupo }) {
 }
 
 // `proximas` en orden ascendente; `pasadas` (solo si se enseñan) de la más reciente a la más antigua.
-// La usan /admin-reservas-nuevo y /admin-reservas-grupos (`sinEtiquetaGrupo`).
+// La usan /admin-reservas y /admin-reservas-grupos (`sinEtiquetaGrupo`).
 export default function ListaReservasAdmin({ proximas, pasadas = [], ...resto }) {
   return (
     <div style={estilos.lista}>

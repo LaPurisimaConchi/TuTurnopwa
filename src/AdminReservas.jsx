@@ -9,7 +9,7 @@ import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import EtiquetasSuplementos from "./components/EtiquetasSuplementos";
 import ListaReservasAdmin from "./components/ListaReservasAdmin";
-const AdminReservasNuevo = () => {
+const AdminReservas = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const claseInicial = searchParams.get("clase") || "";
@@ -1172,4 +1172,4 @@ tdFechaTurno: {
   },
 };
 
-export default AdminReservasNuevo;
+export default AdminReservas;

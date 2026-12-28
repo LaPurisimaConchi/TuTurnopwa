@@ -737,7 +737,7 @@ listaClases.push({
                     style={styles.boton}
                     onClick={(e) => {
                       e.stopPropagation();
-                      navigate(`/admin-reservas-nuevo?clase=${clase.id}`);
+                      navigate(`/admin-reservas?clase=${clase.id}`);
                     }}
                   >
                     <Icono nombre="reservas" color="currentColor" className="mr-1.5" />Ver reservas

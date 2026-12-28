@@ -107,7 +107,7 @@ const AdminReservasGrupos = () => {
     });
   }, [reservas, filtroFecha, filtroEstadoPago]);
 
-  // Lista como la de /admin-reservas-nuevo: de hoy en adelante por día y, si se piden, las
+  // Lista como la de /admin-reservas: de hoy en adelante por día y, si se piden, las
   // pasadas debajo. Con una fecha en el filtro se enseña ese día tal cual.
   const hoy = hoyMadrid();
   const { proximas, pasadasTodas } = useMemo(() => {

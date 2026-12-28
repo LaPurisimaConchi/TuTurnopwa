@@ -16,7 +16,7 @@ const SECCIONES_ACCESOS = [
     titulo: "Reservas",
     accesos: [
       { to: "/admin-calendario-reservas", icono: "calendario", texto: "Ver calendario" },
-      { to: "/admin-reservas-nuevo", icono: "reservas", texto: "Ver reservas" },
+      { to: "/admin-reservas", icono: "reservas", texto: "Ver reservas" },
       { to: "/admin-reservas-grupos", icono: "usuarios", texto: "Ver reservas de grupo" },
     ],
   },
@@ -35,7 +35,7 @@ const SECCIONES_ACCESOS = [
     accesos: [
       { to: "/admin-compras", icono: "pago", texto: "Ver compras" },
       { to: "/admin-usuarios-nuevo", icono: "usuario", texto: "Ver usuarios" },
-      { to: "/admin-bonos-nuevo", icono: "bono", texto: "Ver bonos" },
+      { to: "/admin-bonos", icono: "bono", texto: "Ver bonos" },
       { to: "/admin-tarjetas-regalo", icono: "regalo", texto: "Ver tarjetas regalo" },
     ],
   },
@@ -227,7 +227,7 @@ const DineroDelMes = ({ ingresos, hoy }) => {
           </Link>
         </li>
         <li>
-          <Link to="/admin-bonos-nuevo" className="pa-pendiente">
+          <Link to="/admin-bonos" className="pa-pendiente">
             <span>{plural(porDar.clasesBono, "clase de bono", "clases de bono")} sin usar</span>
             <span>en {plural(porDar.bonosActivos, "bono activo", "bonos activos")}</span>
           </Link>

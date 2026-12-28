@@ -1,5 +1,5 @@
 // src/components/listaAdmin.js
-// Diseño común de las listas del panel agrupadas por día: /admin-reservas-nuevo y
+// Diseño común de las listas del panel agrupadas por día: /admin-reservas y
 // /admin-reservas-grupos (ListaReservasAdmin) y /admin-compras (ListaComprasAdmin).
 import { fechaDMA, hoyMadrid } from "../utils/formatoFecha";
 

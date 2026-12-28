@@ -668,7 +668,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
         ? `/admin-detalle-grupo?id=${encodeURIComponent(r.grupoId)}`
         : `/admin-reservas-grupos?fecha=${r.fecha}`;
     }
-    return r.orderId ? `/admin-detalle-reserva?id=${r.orderId}` : `/admin-reservas-nuevo?fecha=${r.fecha}`;
+    return r.orderId ? `/admin-detalle-reserva?id=${r.orderId}` : `/admin-reservas?fecha=${r.fecha}`;
   };
 
   const urlWhatsApp = (telefono) => {
@@ -687,7 +687,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
     return;
   }
 
-  navigate(`/admin-reservas-nuevo?fecha=${fechaSeleccionada}`);
+  navigate(`/admin-reservas?fecha=${fechaSeleccionada}`);
 };
 
   // Lista de reservas del día seleccionado (diálogo en móvil, columna en escritorio)

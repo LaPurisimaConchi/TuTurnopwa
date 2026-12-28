@@ -1,7 +1,7 @@
 // src/AdminDetalleGrupo.jsx
 // Detalle de una reserva de grupo (/admin-detalle-grupo?id=<id en reservasGrupos>): datos del
 // grupo y del organizador, cambio de fecha, pago (completo o individual), cancelar y notas
-// internas. Se abre desde /admin-reservas-grupos, /admin-reservas-nuevo y el calendario.
+// internas. Se abre desde /admin-reservas-grupos, /admin-reservas y el calendario.
 // Las acciones son las de siempre del panel de grupos; trabajan sobre `reservas`, que aquí
 // solo tiene el grupo abierto.
 import React, { useEffect, useState } from "react";

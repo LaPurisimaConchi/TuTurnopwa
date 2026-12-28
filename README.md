@@ -423,7 +423,7 @@ Todas protegidas con `<RutaAdmin>` (lista de emails en `src/RutaAdmin.jsx`).
 |------|------------|---------|
 | `/admin-dashboard` | `AdminDashboard` | Hub admin: clases de hoy y mañana, pendientes, últimas compras, próximos 7 días y dinero del mes |
 | `/admin-compras` | `AdminCompras` | Todas las compras pagadas, con buscador y filtros |
-| `/admin-reservas-nuevo` | `AdminReservasNuevo` | Listado de reservas |
+| `/admin-reservas` | `AdminReservas` | Listado de reservas |
 | `/admin-detalle-reserva` | `AdminDetalleReservaNuevo` | Detalle, cancelar, reprogramar |
 | `/admin-reservas-grupos` | `AdminReservasGrupos` | Grupos y pagos parciales |
 | `/admin-calendario-reservas` | `AdminCalendarioReservas` | Calendario |
@@ -432,7 +432,7 @@ Todas protegidas con `<RutaAdmin>` (lista de emails en `src/RutaAdmin.jsx`).
 | `/admin-detalle-clase` | `AdminDetalleClaseNuevo` | Detalle de clase |
 | `/admin-usuarios-nuevo` | `AdminUsuariosNuevo` | Usuarios |
 | `/admin-detalle-usuario` | `AdminDetalleUsuarioNuevo` | Detalle de usuario |
-| `/admin-bonos-nuevo` | `AdminBonosNuevo` | Bonos |
+| `/admin-bonos` | `AdminBonos` | Bonos |
 | `/admin-detalle-bono` | `AdminDetalleBonoNuevo` | Detalle de bono |
 | `/admin-tarjetas-regalo` | `AdminTarjetasRegalo` | Tarjetas regalo |
 | `/admin-detalle-tarjeta-regalo` | `AdminDetalleTarjetaRegaloNuevo` | Detalle tarjeta |

@@ -46,7 +46,7 @@ function rutaDeCompra({ tipo, id, venta, uid, grupoId, fecha }) {
   if (tipo === "grupos") return `/admin-detalle-grupo?id=${de(grupoId)}`;
   if (tipo === "bonos") return `/admin-detalle-bono?id=${de(id)}&uid=${de(uid)}`;
   if (tipo === "tarjetas") return `/admin-detalle-tarjeta-regalo?id=${de(venta.orderId || id)}`;
-  return venta.orderId ? `/admin-detalle-reserva?id=${de(venta.orderId)}` : `/admin-reservas-nuevo?fecha=${de(fecha)}`;
+  return venta.orderId ? `/admin-detalle-reserva?id=${de(venta.orderId)}` : `/admin-reservas?fecha=${de(fecha)}`;
 }
 
 const mayuscula = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : "");

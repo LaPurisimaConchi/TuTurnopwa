@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 
 // Salvo la portada y lo que hace falta para pintar cualquier página, cada pantalla se baja
 // cuando se entra en ella: el panel de administración no pesa en la portada.
@@ -102,7 +102,7 @@ const ReprogramarReserva = lazy(() => import("./ReprogramarReserva"));
 const ReservarSiguienteSesion = lazy(() => import("./ReservarSiguienteSesion"));
 
 // Nuevo Admin
-const AdminReservasNuevo = lazy(() => import("./AdminReservasNuevo"));
+const AdminReservas = lazy(() => import("./AdminReservas"));
 const AdminDashboard = lazy(() => import("./AdminDashboard"));
 const AdminClasesNuevo = lazy(() => import("./AdminClasesNuevo"));
 const AdminUsuariosNuevo = lazy(() => import("./AdminUsuariosNuevo"));
@@ -118,7 +118,7 @@ const AdminReservasGrupos = lazy(() => import("./AdminReservasGrupos"));
 const AdminDetalleGrupo = lazy(() => import("./AdminDetalleGrupo"));
 const AdminDetalleTarjetaRegaloNuevo = lazy(() => import("./AdminDetalleTarjetaRegaloNuevo"));
 const AdminBloqueosFechas = lazy(() => import("./AdminBloqueosFechas"));
-const AdminBonosNuevo = lazy(() => import("./AdminBonosNuevo"));
+const AdminBonos = lazy(() => import("./AdminBonos"));
 const AdminDetalleBonoNuevo = lazy(() => import("./AdminDetalleBonoNuevo"));
 const AdminHabilitarFechas = lazy(() => import("./AdminHabilitarFechas"));
 const AdminTallerForm = lazy(() => import("./AdminTallerForm"));
@@ -126,6 +126,11 @@ const AdminMigrarTalleres = lazy(() => import("./AdminMigrarTalleres"));
 const AdminCategorias = lazy(() => import("./AdminCategorias"));
 const AdminEspacio = lazy(() => import("./AdminEspacio"));
 const AdminOrdenarClases = lazy(() => import("./AdminOrdenarClases"));
+
+function RedirigirConFiltros({ a }) {
+  const { search } = useLocation();
+  return <Navigate to={`${a}${search}`} replace />;
+}
 
 function App() {
   return (
@@ -324,13 +329,15 @@ function App() {
             }
           />
           <Route
-            path="/admin-reservas-nuevo"
+            path="/admin-reservas"
             element={
               <RutaAdmin>
-                <AdminReservasNuevo />
+                <AdminReservas />
               </RutaAdmin>
             }
           />
+          {/* Dirección anterior, con sus filtros (?fecha=, ?clase=): se mantiene para los marcadores */}
+          <Route path="/admin-reservas-nuevo" element={<RedirigirConFiltros a="/admin-reservas" />} />
           <Route
             path="/admin-dashboard"
             element={
@@ -441,13 +448,14 @@ function App() {
             }
           />
           <Route
-            path="/admin-bonos-nuevo"
+            path="/admin-bonos"
             element={
               <RutaAdmin>
-                <AdminBonosNuevo />
+                <AdminBonos />
               </RutaAdmin>
             }
           />
+          <Route path="/admin-bonos-nuevo" element={<RedirigirConFiltros a="/admin-bonos" />} />
           <Route
             path="/admin-migrar-talleres"
             element={
