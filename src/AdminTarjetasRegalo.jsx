@@ -14,6 +14,8 @@ import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import { ingresoDeTarjeta } from "./utils/ventaAdmin";
 import { euros } from "./utils/formatoPrecio";
+import { coincideBusqueda } from "./utils/buscarAdmin";
+import useCodigosDePedidos from "./utils/useCodigosDePedidos";
 import CancelarTarjetaRegalo from "./components/CancelarTarjetaRegalo";
 
 // Día (en Madrid) en que se canjeó; las tarjetas antiguas pueden no tenerlo
@@ -21,14 +23,6 @@ const diaDeCanje = (t) => {
   const momento = new Date(t.fechaCanje || "");
   return Number.isNaN(momento.getTime()) ? "" : fechaDMA(hoyMadrid(momento));
 };
-
-// Para buscar sin distinguir mayúsculas ni tildes
-const normalizar = (texto) =>
-  String(texto || "")
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
 
 // Hasta cuándo se puede canjear: solo interesa mientras sigue disponible
 const validezDe = (t) =>
@@ -139,6 +133,7 @@ const AdminTarjetasRegalo = () => {
             // Vendida en el panel a alguien sin cuenta: el contacto va en la tarjeta
             nombreUsuario: userData.nombre || t.comprador?.nombre || "",
             emailUsuario: userData.email || t.comprador?.email || "",
+            telefonoUsuario: userData.telefono || userData.phone || t.comprador?.telefono || "",
             notasInternas: mapaNotas[orderIdReal] || 0,
           });
         };
@@ -176,16 +171,19 @@ const AdminTarjetasRegalo = () => {
     cargarDatos();
   }, []);
 
+  // La «Referencia de tu compra» que recibe quien la compra; no está en la tarjeta
+  const pedidos = useMemo(() => tarjetasRegalo.map((t) => t.orderId), [tarjetasRegalo]);
+  const { codigos } = useCodigosDePedidos(pedidos);
+
   const tarjetasFiltradas = useMemo(() => {
     const hoy = hoyMadrid();
-    const buscado = normalizar(busqueda);
 
     return tarjetasRegalo.filter((t) => {
-      const cumpleBusqueda =
-        !buscado ||
-        [t.codigo, t.nombreUsuario, t.emailUsuario, t.nombreDestinatario, t.emailDestinatario].some(
-          (campo) => normalizar(campo).includes(buscado)
-        );
+      const cumpleBusqueda = coincideBusqueda(busqueda, {
+        textos: [t.nombreUsuario, t.emailUsuario, t.nombreDestinatario, t.emailDestinatario, t.clase, t.subtipo, t.orderId],
+        codigos: [t.codigo, codigos[t.orderId]],
+        telefonos: [t.telefonoUsuario],
+      });
       const cumpleFecha = !filtroFecha || t.fecha === filtroFecha;
       const cumpleEstadoCanje =
         !filtroEstadoCanje || situacionDe(t, hoy) === filtroEstadoCanje;
@@ -194,7 +192,7 @@ const AdminTarjetasRegalo = () => {
 
       return cumpleBusqueda && cumpleFecha && cumpleEstadoCanje && cumpleEstadoPago;
     });
-  }, [tarjetasRegalo, busqueda, filtroFecha, filtroEstadoCanje, filtroEstadoPago]);
+  }, [tarjetasRegalo, codigos, busqueda, filtroFecha, filtroEstadoCanje, filtroEstadoPago]);
 
   const totalTarjetas = tarjetasRegalo.length;
 
@@ -314,7 +312,7 @@ const AdminTarjetasRegalo = () => {
               type="search"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Código, comprador o destinatario"
+              placeholder={isMobile ? "Código, nombre, correo, teléfono…" : "Código de regalo, referencia, nombre, correo, teléfono, taller o pedido"}
               style={styles.input}
             />
           </div>
@@ -477,7 +475,7 @@ const AdminTarjetasRegalo = () => {
                     className="cursor-pointer transition-colors hover:bg-mostaza-suave"
                   >
                     <td style={styles.td}>
-                      <span style={styles.codigo}>{t.codigo || "—"}</span>
+                      <span className="block whitespace-nowrap font-mono text-sm font-bold text-tinta">{t.codigo || "—"}</span>
                       <span style={styles.secundario}>
                         Comprada el <span className="whitespace-nowrap">{fechaDMA(t.fecha)}</span>
                       </span>
@@ -702,12 +700,6 @@ const styles = {
     borderBottom: "1px solid #f6efe6",
     color: "#333",
     fontSize: "0.95rem",
-  },
-  codigo: {
-    display: "block",
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-    fontSize: "0.78rem",
-    whiteSpace: "nowrap",
   },
   principal: {
     display: "block",

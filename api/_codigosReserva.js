@@ -74,6 +74,19 @@ export async function buscarReservaIndividual(db, orderId) {
   return buscarReservaEnArbol(todas.val(), orderId);
 }
 
+// Códigos de varios pedidos, { orderId: codigo }: el panel los enseña y busca en los bonos y las
+// tarjetas regalo, que no lo guardan. Solo lee; los pedidos sin código no salen.
+export async function codigosDePedidos(db, pedidos) {
+  if (!Array.isArray(pedidos) || !pedidos.length) return {};
+  const todos = (await db.ref("codigosPorPedido").get()).val() || {};
+  return Object.fromEntries(
+    pedidos
+      .map(String)
+      .filter((pedido) => Object.hasOwn(todos, pedido))
+      .map((pedido) => [pedido, String(todos[pedido])])
+  );
+}
+
 // Si el panel movió la reserva, el código sigue apuntando a la ruta antigua
 export async function actualizarRutaCodigo(db, codigo, ruta) {
   if (!codigo) return;

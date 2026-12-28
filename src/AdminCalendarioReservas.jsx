@@ -8,10 +8,10 @@ import { bloqueoEsParcial } from "./utils/rangosHora";
 import { aforoDeFranja, CUPO_TODO_EL_DIA, ocupacionPorFranja, sumarSolapadas } from "./utils/aforo";
 import { cargarConfigEspacio } from "./configuracionEspacio";
 import { fechaDMA } from "./utils/formatoFecha";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
-import { importeIngresado } from "./utils/ventaAdmin";
+import { conIngresoPorSesion } from "./utils/ingresosMes";
 import { euros } from "./utils/formatoPrecio";
 import EtiquetasSuplementos from "./components/EtiquetasSuplementos";
 
@@ -54,6 +54,11 @@ const NIVELES = {
 
 const AdminCalendarioReservas = () => {
   const navigate = useNavigate();
+  // El resumen del panel abre un día concreto (?fecha=AAAA-MM-DD)
+  const [searchParams] = useSearchParams();
+  const fechaPedida = /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(searchParams.get("fecha") || "")
+    ? searchParams.get("fecha")
+    : "";
 
   const [reservas, setReservas] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -62,7 +67,7 @@ const AdminCalendarioReservas = () => {
   const [esAncho, setEsAncho] = useState(() => window.innerWidth >= 1200);
 
   const [mesActual, setMesActual] = useState(() => {
-    const hoy = new Date();
+    const hoy = fechaPedida ? new Date(`${fechaPedida}T12:00:00`) : new Date();
     return new Date(hoy.getFullYear(), hoy.getMonth(), 1);
   });
 
@@ -74,7 +79,7 @@ const AdminCalendarioReservas = () => {
   };
 
   const [fechaSeleccionada, setFechaSeleccionada] = useState(() => {
-    return obtenerFechaLocalISO(new Date());
+    return fechaPedida || obtenerFechaLocalISO(new Date());
   });
 
   // Días bloqueados y habilitados a mano, y selección de varios días seguidos
@@ -220,6 +225,7 @@ const datosUsuario = usuariosMap[reserva.uid] || {};
 
 datos.push({
   orderId: reserva.orderId || "",
+  edicionId: reserva.edicionId || "",
   id:
     reserva.orderId ||
     reserva.id ||
@@ -410,7 +416,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
         });
 
         setOcupacionFranjas(ocupacionPorFranja(reservasSnap, reservasGruposSnap, ""));
-        setReservas(datos);
+        setReservas(conIngresoPorSesion(datos));
       } catch (error) {
         console.error("Error al cargar calendario de reservas:", error);
         setReservas([]);
@@ -438,7 +444,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
 
       mapa[reserva.fecha].totalReservas += 1;
       mapa[reserva.fecha].totalPlazas += Number(reserva.plazas || 1);
-      mapa[reserva.fecha].totalIngresos += importeIngresado(reserva, reserva.precioTotal);
+      mapa[reserva.fecha].totalIngresos += reserva.ingreso;
       mapa[reserva.fecha].reservas.push(reserva);
     });
 
@@ -662,7 +668,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
         ? `/admin-detalle-grupo?id=${encodeURIComponent(r.grupoId)}`
         : `/admin-reservas-grupos?fecha=${r.fecha}`;
     }
-    return r.orderId ? `/admin-detalle-reserva?id=${r.orderId}` : `/admin-reservas-nuevo?fecha=${r.fecha}`;
+    return r.orderId ? `/admin-detalle-reserva?id=${r.orderId}` : `/admin-reservas?fecha=${r.fecha}`;
   };
 
   const urlWhatsApp = (telefono) => {
@@ -681,7 +687,7 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
     return;
   }
 
-  navigate(`/admin-reservas-nuevo?fecha=${fechaSeleccionada}`);
+  navigate(`/admin-reservas?fecha=${fechaSeleccionada}`);
 };
 
   // Lista de reservas del día seleccionado (diálogo en móvil, columna en escritorio)
@@ -712,7 +718,11 @@ plazasPendientes: Number(grupo.plazasPendientes || 0),
           >
             <div style={styles.reservaCabecera}>
               <p style={styles.reservaClase}>{tituloSinSuplementos(r)}</p>
-              <span style={styles.pagoPrecio}>{euros(r.precioTotal || 0)}</span>
+              {r.cobradaEl ? (
+                <span style={styles.pagoOtraSesion}>Pagado con la sesión del {fechaDMA(r.cobradaEl)}</span>
+              ) : (
+                <span style={styles.pagoPrecio}>{euros(r.precioTotal || 0)}</span>
+              )}
             </div>
 
             {r.esGrupo && r.nombreGrupo && <p style={styles.reservaGrupo}>Grupo: {r.nombreGrupo}</p>}
@@ -1633,6 +1643,7 @@ const styles = {
     fontWeight: 700,
     fontSize: "0.96rem",
   },
+  pagoOtraSesion: { maxWidth: 150, textAlign: "right", color: "#7a6858", fontSize: "0.8rem", lineHeight: 1.35 },
   reservaEnlaces: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 },
   enlaceDetalle: {
     padding: "6px 12px",

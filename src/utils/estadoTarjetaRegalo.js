@@ -1,5 +1,5 @@
 // Situación de una tarjeta regalo de cara al canje, para el listado y el detalle del panel
-import { tarjetaCaducada } from "./configEspacio";
+import { tarjetaCaducada } from "./configEspacio.js";
 
 export const situacionDe = (t, hoy) => {
   const estado = String(t.estado).toLowerCase();

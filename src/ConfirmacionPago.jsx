@@ -18,7 +18,7 @@ import { BotonPlantilla, usePlantillasTarjetaRegalo } from "./components/Descarg
 const COMPRAS = {
   reserva: { titulo: "Reserva registrada", texto: "La reserva está confirmada" },
   grupo: { titulo: "Reserva de grupo registrada", texto: "La reserva del grupo está confirmada", ruta: "/admin-reservas-grupos" },
-  bono: { titulo: "Bono registrado", texto: "El bono queda activo, con la primera clase reservada,", ruta: "/admin-bonos-nuevo" },
+  bono: { titulo: "Bono registrado", texto: "El bono queda activo, con la primera clase reservada,", ruta: "/admin-bonos" },
   tarjeta_regalo: { titulo: "Tarjeta regalo registrada", texto: "La tarjeta regalo queda", ruta: "/admin-tarjetas-regalo" },
 };
 
