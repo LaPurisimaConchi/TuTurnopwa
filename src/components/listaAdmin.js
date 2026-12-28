@@ -92,6 +92,11 @@ export const estilos = {
   titulo: { fontSize: "0.95rem", fontWeight: 700, lineHeight: 1.35 },
   nombre: { fontSize: "0.92rem", fontWeight: 700, lineHeight: 1.35 },
   suave: { fontSize: "0.8rem", color: "#7a6858", lineHeight: 1.45 },
+  codigo: {
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+    color: "#3f3128",
+    whiteSpace: "nowrap",
+  },
   whatsapp: {
     display: "inline-flex",
     verticalAlign: "middle",

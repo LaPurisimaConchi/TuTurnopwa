@@ -9,6 +9,8 @@ import EtiquetaInvitado from "./components/EtiquetaInvitado";
 import EtiquetaVentaAdmin from "./components/EtiquetaVentaAdmin";
 import EtiquetasSuplementos from "./components/EtiquetasSuplementos";
 import ListaReservasAdmin from "./components/ListaReservasAdmin";
+import { coincideBusqueda } from "./utils/buscarAdmin";
+
 const AdminReservas = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -24,7 +26,7 @@ const AdminReservas = () => {
   const [filtroFecha, setFiltroFecha] = useState(fechaInicial);
   const [filtroClase, setFiltroClase] = useState(claseInicial);
   const [filtroEstado, setFiltroEstado] = useState("");
-  const [filtroTelefono, setFiltroTelefono] = useState("");
+  const [busqueda, setBusqueda] = useState("");
   const [verPasadas, setVerPasadas] = useState(false);
   
 
@@ -214,6 +216,8 @@ email:
   datosUsuario.email ||
   "",
                         orderId: reserva.orderId || "",
+                        codigoReserva: reserva.codigoReserva || "",
+                        codigoTarjeta: reserva.codigoTarjeta || "",
                         ventaAdmin: reserva.ventaAdmin || null,
                         procesado: reserva.procesado ?? false,
                         notasInternas: mapaNotasTemp[reserva.orderId || ""] || 0,
@@ -287,6 +291,8 @@ email:
         "",
       email: grupo.email || usuariosMap[grupo.uid]?.email || "",
       orderId: grupo.orderId || grupoSnap.key,
+      codigoReserva: grupo.codigoReserva || "",
+      codigoTarjeta: grupo.codigoTarjeta || "",
       ventaAdmin: grupo.ventaAdmin || null,
       procesado: grupo.procesado ?? false,
       notasInternas: mapaNotasTemp[(grupo.orderId || grupoSnap.key) || ""] || 0,
@@ -303,6 +309,14 @@ email:
             const fechaB = new Date(`${b.fecha}T00:00:00`);
             if (fechaA - fechaB !== 0) return fechaA - fechaB;
             return (a.turno || "").localeCompare(b.turno || "", "es");
+          });
+
+          // Las sesiones de un mismo pedido comparten código, aunque solo una lo tenga guardado
+          const codigoDePedido = new Map(
+            datosReservas.filter((r) => r.orderId && r.codigoReserva).map((r) => [r.orderId, r.codigoReserva])
+          );
+          datosReservas.forEach((r) => {
+            r.codigoReserva ||= codigoDePedido.get(r.orderId) || "";
           });
 
           setReservas(datosReservas);
@@ -416,18 +430,17 @@ email:
     const cumpleFecha = !filtroFecha || r.fecha === filtroFecha;
     const cumpleClase = !filtroClase || r.claseId === filtroClase;
     const cumpleEstado = !filtroEstado || estadoVisible === filtroEstado;
-   const telefonoReserva = String(r.telefono || "").replace(/\s/g, "");
-const telefonoBuscado = String(filtroTelefono || "").replace(/\s/g, "");
-
-const cumpleTelefono =
-  !telefonoBuscado || telefonoReserva.includes(telefonoBuscado);
-   
+    const cumpleBusqueda = coincideBusqueda(busqueda, {
+      textos: [r.nombre, r.email, r.clase, r.nombreGrupo, r.nombreDestinatario, r.emailDestinatario, r.orderId],
+      codigos: [r.codigoReserva, r.codigoTarjeta, r.codigo],
+      telefonos: [r.telefono],
+    });
 
     return (
   cumpleFecha &&
   cumpleClase &&
   cumpleEstado &&
-  cumpleTelefono
+  cumpleBusqueda
 );
   });
 }, [
@@ -435,13 +448,13 @@ const cumpleTelefono =
   filtroFecha,
   filtroClase,
   filtroEstado,
-  filtroTelefono,
+  busqueda,
 ]);
 const limpiarFiltros = () => {
   setFiltroFecha("");
   setFiltroClase("");
   setFiltroEstado("");
-  setFiltroTelefono("");
+  setBusqueda("");
  
 };
 
@@ -458,7 +471,9 @@ const limpiarFiltros = () => {
       .sort((a, b) => (a.fecha === b.fecha ? 0 : a.fecha < b.fecha ? 1 : -1));
     return { proximas: futuras, pasadasTodas: anteriores };
   }, [reservasFiltradas, filtroFecha, hoy]);
-  const pasadas = verPasadas ? pasadasTodas : [];
+  // Al buscar se enseñan también las pasadas
+  const buscando = busqueda.trim() !== "";
+  const pasadas = verPasadas || buscando ? pasadasTodas : [];
   const totalVisibles = mostrandoTarjetas ? reservasFiltradas.length : proximas.length + pasadas.length;
 
   const abrirRegistro = (r) =>
@@ -561,6 +576,18 @@ const limpiarFiltros = () => {
         </p>
 
         <div style={styles.filtrosBox}>
+          <div style={styles.campo}>
+            <label style={styles.label} htmlFor="buscar-reserva">Buscar</label>
+            <input
+              id="buscar-reserva"
+              type="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder={esMovil ? "Código, nombre, correo, teléfono…" : "Código de reserva, nombre, correo, teléfono, taller o pedido"}
+              style={styles.input}
+            />
+          </div>
+
           <div style={styles.filtrosGrid}>
             <div style={styles.campo}>
               <label style={styles.label}>Fecha</label>
@@ -616,21 +643,6 @@ const limpiarFiltros = () => {
     )}
   </select>
 </div>
-
-<div style={styles.campo}>
-  <label style={styles.label}>Teléfono</label>
-
-  <input
-    type="text"
-    placeholder="Buscar teléfono"
-    value={filtroTelefono}
-    onChange={(e) => setFiltroTelefono(e.target.value)}
-    style={styles.input}
-  />
-</div>
-            
-
-            
           </div>
 
           <button onClick={limpiarFiltros} style={styles.botonSecundario}>
@@ -644,7 +656,7 @@ const limpiarFiltros = () => {
           </span>
           {!mostrandoTarjetas && (
             <div style={styles.leyenda}>
-              {!filtroFecha && pasadasTodas.length > 0 && (
+              {!filtroFecha && !buscando && pasadasTodas.length > 0 && (
                 <button type="button" onClick={() => setVerPasadas((v) => !v)} style={styles.botonPasadas}>
                   {verPasadas ? "Ocultar pasadas" : `Ver pasadas (${pasadasTodas.length})`}
                 </button>

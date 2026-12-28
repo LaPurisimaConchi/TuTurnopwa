@@ -4,6 +4,7 @@
 // y las plazas a la derecha, y los suplementos como etiquetas. En móvil la fila se apila.
 import React from "react";
 import { fechaDMA } from "../utils/formatoFecha";
+import { formatearCodigoReserva } from "../utils/buscarAdmin";
 import { euros } from "../utils/formatoPrecio";
 import { cobroPorId } from "../utils/ventaAdmin";
 import EtiquetaInvitado from "./EtiquetaInvitado";
@@ -77,6 +78,12 @@ function FilaReserva({ r, estado, esMovil, onAbrir, sinEtiquetaGrupo }) {
           {[detalle, estado === "Reprogramada" && r.fechaOriginal ? `Antes el ${fechaDMA(r.fechaOriginal)}` : ""]
             .filter(Boolean)
             .join(" · ")}
+        </div>
+      )}
+      {(r.codigoReserva || r.orderId) && (
+        <div style={estilos.suave}>
+          {r.codigoReserva ? "Código " : "Pedido "}
+          <span style={estilos.codigo}>{r.codigoReserva ? formatearCodigoReserva(r.codigoReserva) : r.orderId}</span>
         </div>
       )}
       <EtiquetasSuplementos texto={r.nombreSuplementos} />
