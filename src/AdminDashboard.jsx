@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Icono from "./components/Icono";
-import { ref, get } from "firebase/database";
+import { ref, get, update } from "firebase/database";
 import { Link } from "react-router-dom";
-import { dbRealtime } from "./firebase";
+import { auth, dbRealtime } from "./firebase";
 import BotonVolver from "./BotonVolver";
 import "./AdminDashboard.css";
 import FilaCompra from "./components/FilaCompra";
@@ -10,6 +10,9 @@ import { listaDeCompras } from "./utils/comprasAdmin";
 import { cargarConfigEspacio } from "./configuracionEspacio";
 import { calcularResumen, formatearEuros } from "./utils/estadisticasAdmin";
 import { fechaDMA } from "./utils/formatoFecha";
+import { avisar, preguntar } from "./utils/avisos";
+import { cambiosAlQuitar, claveDeAviso, RUTA_AVISOS_QUITADOS, separarAvisos } from "./utils/avisosQuitados";
+import { plegar, useDesplegarNuevos } from "./utils/plegar";
 
 const SECCIONES_ACCESOS = [
   {
@@ -218,7 +221,7 @@ const avisosDe = (r) =>
     {
       titulo: "Turnos con más gente de la que cabe",
       filas: r.sobreaforos.map((s) => ({
-        id: s.id,
+        clave: claveDeAviso("aforo", s.id, s.plazas, s.tornos),
         to: rutaDia(s.fecha),
         texto: cuando(s.fecha, s.turno),
         nota: [
@@ -233,7 +236,7 @@ const avisosDe = (r) =>
     {
       titulo: "Clases de bono sin plaza confirmada",
       filas: r.sesionesBono.map((s) => ({
-        id: s.id,
+        clave: claveDeAviso("bono", s.id, s.fecha, s.turno, s.problema),
         to: `/admin-detalle-bono?id=${encodeURIComponent(s.bonoId)}&uid=${encodeURIComponent(s.uid)}`,
         texto: `${s.nombre} · ${cuando(s.fecha, s.turno)}`,
         nota: s.problema,
@@ -243,7 +246,7 @@ const avisosDe = (r) =>
     {
       titulo: "Grupos que han cambiado de fecha",
       filas: r.gruposCambiados.map((g) => ({
-        id: g.id,
+        clave: claveDeAviso("grupo", g.id, g.fecha, g.turno),
         to: `/admin-detalle-grupo?id=${encodeURIComponent(g.id)}`,
         texto: `${g.nombre} · ${cuando(g.fecha, g.turno)}`,
         nota: g.fechaAnterior ? `Antes: ${fechaDMA(g.fechaAnterior)}` : "Por revisar",
@@ -252,7 +255,7 @@ const avisosDe = (r) =>
     {
       titulo: "Clases canceladas por el estudio sin nueva fecha",
       filas: r.recuperaciones.map((c) => ({
-        id: c.id,
+        clave: claveDeAviso("cancelada", c.id, c.hasta),
         to: `/admin-detalle-reserva?id=${encodeURIComponent(c.orderId)}`,
         texto: `${c.nombre} · ${c.taller}`,
         nota: `Puede elegir hasta el ${fechaDMA(c.hasta)}`,
@@ -260,9 +263,56 @@ const avisosDe = (r) =>
     },
   ].filter((a) => a.filas.length > 0);
 
+// Lo que desaparece con un aviso: su fila, su apartado si era la única o, si era el último de
+// los quitados, también el enlace para verlos
+const bloqueDeAviso = (boton) => {
+  const fila = boton.closest("li");
+  if (fila.parentElement.children.length > 1) return fila;
+  const apartado = fila.closest(".pa-aviso");
+  const quitados = apartado.closest(".pa-quitados");
+  return quitados && quitados.querySelectorAll(".pa-aviso").length === 1 ? quitados : apartado;
+};
+
+// acciones: [{ texto, icono?, alPulsar(clave, boton) }]
+const ListaAvisos = ({ avisos, acciones, ocupado }) =>
+  avisos.map((aviso) => (
+    <section key={aviso.titulo} className="pa-aviso" data-plegable>
+      <h3 className="pa-aviso-titulo">
+        {aviso.titulo} <span className="pa-aviso-total">{aviso.filas.length}</span>
+      </h3>
+      <ul className="pa-lista">
+        {aviso.filas.map((fila) => (
+          <li key={fila.clave} className="pa-aviso-fila" data-plegable>
+            <Link to={fila.to} className={`pa-pendiente${fila.urgente ? " pa-pendiente--vencido" : ""}`}>
+              <span>{fila.texto}</span>
+              <span>{fila.nota}</span>
+            </Link>
+            {acciones.map(({ texto, icono, alPulsar }) => (
+              <button
+                key={texto}
+                type="button"
+                className="pa-aviso-boton"
+                onClick={(e) => alPulsar(fila.clave, e.currentTarget)}
+                disabled={ocupado}
+                aria-label={`${texto}: ${fila.texto}`}
+                title={texto}
+              >
+                {icono ? <Icono nombre={icono} tamano={18} /> : texto}
+              </button>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ));
+
 const AdminDashboard = () => {
   const [resumen, setResumen] = useState(null);
   const [compras, setCompras] = useState([]);
+  const [quitados, setQuitados] = useState({});
+  const [avisosOcupados, setAvisosOcupados] = useState(false);
+  const [verQuitados, setVerQuitados] = useState(false);
+  const pendientesRef = useRef(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(false);
 
@@ -271,7 +321,7 @@ const AdminDashboard = () => {
     setError(false);
 
     try {
-      const [reservasSnap, reservasGruposSnap, clasesSnap, usuariosSnap, tarjetasSnap, bloqueosSnap, cuposSnap, config] =
+      const [reservasSnap, reservasGruposSnap, clasesSnap, usuariosSnap, tarjetasSnap, bloqueosSnap, cuposSnap, quitadosSnap, config] =
         await Promise.all([
           get(ref(dbRealtime, "reservas")),
           get(ref(dbRealtime, "reservasGrupos")),
@@ -281,9 +331,12 @@ const AdminDashboard = () => {
           get(ref(dbRealtime, "bloqueosFechas")),
           // Si las reglas aún no incluyen cuposFranja, el resumen sigue sin cupos
           get(ref(dbRealtime, "cuposFranja")).catch(() => null),
+          // Si no se pueden leer, salen todos los avisos
+          get(ref(dbRealtime, RUTA_AVISOS_QUITADOS)).catch(() => null),
           cargarConfigEspacio(),
         ]);
 
+      setQuitados(quitadosSnap?.val() || {});
       setResumen(
         calcularResumen({
           reservasSnap,
@@ -316,6 +369,62 @@ const AdminDashboard = () => {
   }, [cargarDashboard]);
 
   const avisos = resumen ? avisosDe(resumen) : [];
+  const { visibles, ocultos } = separarAvisos(avisos, quitados);
+  const totalOcultos = ocultos.reduce((suma, a) => suma + a.filas.length, 0);
+
+  useDesplegarNuevos(pendientesRef);
+
+  const guardarAvisos = async (cambios, boton) => {
+    setAvisosOcupados(true);
+    // Al recuperar un aviso se va también el «No hay nada pendiente»
+    const vuelve = Object.values(cambios).every((valor) => !valor);
+    const plegado = plegar(bloqueDeAviso(boton), vuelve && pendientesRef.current.querySelector(".pa-vacio"));
+    try {
+      await Promise.all([
+        update(ref(dbRealtime, RUTA_AVISOS_QUITADOS), cambios),
+        plegado.fin,
+      ]);
+      setQuitados((prev) =>
+        Object.fromEntries(Object.entries({ ...prev, ...cambios }).filter(([, valor]) => valor))
+      );
+    } catch (err) {
+      console.error("Error al guardar los avisos quitados:", err);
+      plegado.deshacer();
+      avisar("No se pudo guardar el cambio en los avisos.");
+    } finally {
+      setAvisosOcupados(false);
+    }
+  };
+
+  const quitarAviso = (clave, boton) =>
+    guardarAvisos(
+      cambiosAlQuitar(clave, {
+        avisos,
+        quitados,
+        en: new Date().toISOString(),
+        por: auth.currentUser?.email || "",
+      }),
+      boton
+    );
+
+  const recuperarAviso = (clave, boton) => guardarAvisos({ [clave]: null }, boton);
+
+  const eliminarAviso = async (clave, boton) => {
+    const seguir = await preguntar(
+      "¿Eliminar este aviso del todo? No se podrá recuperar. La reserva no cambia."
+    );
+    if (seguir) guardarAvisos({ [clave]: { ...quitados[clave], eliminado: true } }, boton);
+  };
+
+  const alternarQuitados = async () => {
+    if (avisosOcupados) return;
+    if (verQuitados) {
+      setAvisosOcupados(true);
+      await plegar(pendientesRef.current.querySelector(".pa-quitados-lista")).fin;
+      setAvisosOcupados(false);
+    }
+    setVerQuitados(!verQuitados);
+  };
 
   return (
     <main className="pa-body">
@@ -355,34 +464,46 @@ const AdminDashboard = () => {
               <TarjetaDia titulo="Mañana" dia={resumen.manana} />
             </div>
 
-            <section className="pa-panel" aria-labelledby="pa-pendientes">
+            <section ref={pendientesRef} className="pa-panel" aria-labelledby="pa-pendientes">
               <h2 id="pa-pendientes" className="pa-panel-titulo">
                 Pendientes de atender
               </h2>
 
-              {avisos.length === 0 ? (
-                <p className="pa-vacio">No hay nada pendiente.</p>
+              {visibles.length === 0 ? (
+                <p className="pa-vacio" data-plegable>
+                  No hay nada pendiente.
+                </p>
               ) : (
-                avisos.map((aviso) => (
-                  <section key={aviso.titulo} className="pa-aviso">
-                    <h3 className="pa-aviso-titulo">
-                      {aviso.titulo} <span className="pa-aviso-total">{aviso.filas.length}</span>
-                    </h3>
-                    <ul className="pa-lista">
-                      {aviso.filas.map((fila) => (
-                        <li key={fila.id}>
-                          <Link
-                            to={fila.to}
-                            className={`pa-pendiente${fila.urgente ? " pa-pendiente--vencido" : ""}`}
-                          >
-                            <span>{fila.texto}</span>
-                            <span>{fila.nota}</span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))
+                <ListaAvisos
+                  avisos={visibles}
+                  acciones={[{ texto: "Quitar aviso", icono: "cerrar", alPulsar: quitarAviso }]}
+                  ocupado={avisosOcupados}
+                />
+              )}
+
+              {totalOcultos > 0 && (
+                <div className="pa-quitados" data-plegable>
+                  <button
+                    type="button"
+                    className="pa-enlace"
+                    aria-expanded={verQuitados}
+                    onClick={alternarQuitados}
+                  >
+                    {verQuitados ? "Ocultar" : "Ver"} {plural(totalOcultos, "aviso quitado", "avisos quitados")}
+                  </button>
+                  {verQuitados && (
+                    <div className="pa-quitados-lista" data-plegable>
+                      <ListaAvisos
+                        avisos={ocultos}
+                        acciones={[
+                          { texto: "Recuperar", alPulsar: recuperarAviso },
+                          { texto: "Eliminar", alPulsar: eliminarAviso },
+                        ]}
+                        ocupado={avisosOcupados}
+                      />
+                    </div>
+                  )}
+                </div>
               )}
             </section>
 
