@@ -626,3 +626,135 @@
     transform: none;
   }
 }
+
+/* Casillas de totales: /admin-tarjetas-regalo y /admin-reservas-grupos */
+.pa-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.pa-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 132px;
+  overflow: hidden;
+  background: linear-gradient(160deg, #fffaf0 0%, #fff6d6 100%);
+  border: 1px solid #eadfd2;
+  border-radius: 20px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 8px rgba(63, 49, 40, 0.06);
+  color: inherit;
+  text-decoration: none;
+}
+
+.pa-card-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pa-card-icono {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(63, 49, 40, 0.12);
+}
+
+.pa-card-icono--terracota { background: #f6e1d6; }
+.pa-card-icono--verde { background: #dcefe2; }
+.pa-card-icono--azul { background: #dce9f3; }
+.pa-card-icono--mostaza { background: #fbecc2; }
+
+.pa-card-label {
+  margin: 0;
+  padding-right: 14px;
+  color: #3f3128;
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1.2;
+}
+
+.pa-card-valor {
+  margin: auto 0 0;
+  padding-top: 12px;
+  color: #3f3128;
+  font-size: 2.3rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  min-height: 1.2em;
+}
+
+.pa-skeleton {
+  display: inline-block;
+  width: 3.5ch;
+  height: 0.9em;
+  border-radius: 8px;
+  background: #ecdfae;
+  animation: pa-pulso 1.2s ease-in-out infinite;
+}
+
+@keyframes pa-pulso {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Casillas del resumen: dos por fila, compactas, con el dato como protagonista */
+  .pa-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .pa-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 120px;
+    padding: 14px 14px 12px;
+    border-radius: 16px;
+  }
+
+  .pa-card-cabecera {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .pa-card-icono {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+  }
+
+  .pa-card-label {
+    padding-right: 14px;
+    font-size: 0.8rem;
+    line-height: 1.25;
+  }
+
+  .pa-card-valor {
+    margin: 8px 0 0;
+    font-size: 1.7rem;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa-skeleton {
+    animation: none;
+  }
+}
